@@ -1,0 +1,29 @@
+# Privacy-sensitive local test samples & raw design assets (NEVER commit)
+samples/
+logo/
+
+# Local environment & release signing credentials (NEVER commit)
+local.properties
+keystore.properties
+*.jks
+*.keystore
+*.p12
+
+# Gradle & build artifacts
+.gradle/
+.kotlin/
+build/
+app/build/
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# IDE & OS files
+.idea/
+*.iml
+.cxx/
+captures/
+.externalNativeBuild/
+.DS_Store
+Thumbs.db

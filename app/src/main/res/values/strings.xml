@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">VRCFrame</string>
+    <string name="tile_label">VRC 水印</string>
+    <string name="photographer_prefix">拍摄者</string>
+</resources>

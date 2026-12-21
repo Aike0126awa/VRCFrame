@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Pure white backing inside the Polaroid card (within 66dp safe circle: 42x46 centered at 54,54) -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M37.2,31 L70.8,31 C73.12,31 75,32.88 75,35.2 L75,72.8 C75,75.12 73.12,77 70.8,77 L37.2,77 C34.88,77 33,75.12 33,72.8 L33,35.2 C33,32.88 34.88,31 37.2,31 Z" />
+
+    <!-- Charcoal Polaroid outer frame with rounded photo cutout & bottom metadata bars (EVEN_ODD) -->
+    <path
+        android:fillColor="#1E2229"
+        android:fillType="evenOdd"
+        android:pathData="M37.2,31 L70.8,31 C73.12,31 75,32.88 75,35.2 L75,72.8 C75,75.12 73.12,77 70.8,77 L37.2,77 C34.88,77 33,75.12 33,72.8 L33,35.2 C33,32.88 34.88,31 37.2,31 Z M37.8,34.4 L70.2,34.4 C71.08,34.4 71.8,35.12 71.8,36.0 L71.8,65.6 C71.8,66.48 71.08,67.2 70.2,67.2 L37.8,67.2 C36.92,67.2 36.2,66.48 36.2,65.6 L36.2,36.0 C36.2,35.12 36.92,34.4 37.8,34.4 Z M37.3,71.0 L46.9,71.0 C47.51,71.0 48.0,71.49 48.0,72.1 C48.0,72.71 47.51,73.2 46.9,73.2 L37.3,73.2 C36.69,73.2 36.2,72.71 36.2,72.1 C36.2,71.49 36.69,71.0 37.3,71.0 Z M58.6,71.0 L70.7,71.0 C71.31,71.0 71.8,71.49 71.8,72.1 C71.8,72.71 71.31,73.2 70.7,73.2 L58.6,73.2 C57.99,73.2 57.5,72.71 57.5,72.1 C57.5,71.49 57.99,71.0 58.6,71.0 Z" />
+
+    <!-- Pure vector VR speech bubble (visually centered on bubble body; sharp tail at bottom-right) -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#1E2229"
+        android:strokeWidth="1.9"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M44.4,40.8 L63.6,40.8 C65.04,40.8 66.2,41.96 66.2,43.4 L66.2,54.6 C66.2,56.04 65.04,57.2 63.6,57.2 L61.6,57.2 L61.6,62.3 L55.8,57.2 L44.4,57.2 C42.96,57.2 41.8,56.04 41.8,54.6 L41.8,43.4 C41.8,41.96 42.96,40.8 44.4,40.8 Z" />
+
+    <!-- Bold rounded-stroke 'V' -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#1E2229"
+        android:strokeWidth="2.15"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M46.2,44.9 L49.1,53.1 L52.0,44.9" />
+
+    <!-- Bold rounded-stroke 'R' -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#1E2229"
+        android:strokeWidth="2.15"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M55.4,53.1 L55.4,44.9 L58.6,44.9 C60.35,44.9 61.3,45.8 61.3,47.15 C61.3,48.5 60.35,49.4 58.6,49.4 L55.4,49.4 M58.5,49.4 L61.4,53.1" />
+</vector>

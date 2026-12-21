@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Monochrome Polaroid frame icon for Quick Settings Tile & notification -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M4,2 L20,2 C20.55,2 21,2.45 21,3 L21,21 C21,21.55 20.55,22 20,22 L4,22 C3.45,22 3,21.55 3,21 L3,3 C3,2.45 3.45,2 4,2 Z M5.2,4.5 L5.2,16.2 L18.8,16.2 L18.8,4.5 Z M5.2,18.7 L10.2,18.7 L10.2,19.9 L5.2,19.9 Z M13.8,18.7 L18.8,18.7 L18.8,19.9 L13.8,19.9 Z" />
+</vector>
