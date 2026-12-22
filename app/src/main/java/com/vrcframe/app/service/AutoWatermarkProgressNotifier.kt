@@ -1,23 +1,19 @@
 package com.vrcframe.app.service
 
-import android.Manifest
 import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
-import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
-import android.provider.Settings
 import androidx.core.app.NotificationCompat
-import androidx.core.content.ContextCompat
 import com.vrcframe.app.R
 import com.vrcframe.app.VrcFrameApp
+import com.vrcframe.app.data.model.LiveUpdatesMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -57,6 +53,13 @@ object AutoWatermarkProgressNotifier {
     private var lastPostedPercent = -100
     private var lastPostedAtMs = 0L
     private var dismissJob: Job? = null
+
+    @Volatile
+    private var liveUpdatesMode: LiveUpdatesMode = LiveUpdatesMode.AUTO
+
+    fun setLiveUpdatesMode(mode: LiveUpdatesMode) {
+        liveUpdatesMode = mode
+    }
 
     fun cancelPendingDismiss() {
         synchronized(lock) {
@@ -113,8 +116,9 @@ object AutoWatermarkProgressNotifier {
 
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         val resumePendingIntent = buildOpenAppPendingIntent(context.applicationContext)
-        val notification = buildNotification(
+        postProgressNotification(
             context = context,
+            notificationManager = nm,
             title = title,
             contentText = stageText,
             progress = clamped,
@@ -124,7 +128,6 @@ object AutoWatermarkProgressNotifier {
             contentIntent = resumePendingIntent,
             timeoutMs = IN_PROGRESS_SAFETY_TIMEOUT_MS,
         )
-        nm.notify(PROGRESS_NOTIFICATION_ID, notification)
     }
 
     /**
@@ -141,8 +144,9 @@ object AutoWatermarkProgressNotifier {
         }
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         val resumePendingIntent = buildOpenAppPendingIntent(context.applicationContext)
-        val notification = buildNotification(
+        postProgressNotification(
             context = context,
+            notificationManager = nm,
             title = "等待实况数据 (1/2)",
             contentText = "正在等待相机写入实况视频...",
             progress = 35,
@@ -152,7 +156,6 @@ object AutoWatermarkProgressNotifier {
             contentIntent = resumePendingIntent,
             timeoutMs = LIVE_RELAY_TIMEOUT_MS,
         )
-        nm.notify(PROGRESS_NOTIFICATION_ID, notification)
     }
 
     /**
@@ -187,8 +190,9 @@ object AutoWatermarkProgressNotifier {
         val contentText = if (lastOutputUri != null) "点击查看图片" else "已保存至 Pictures/VRCFrame"
         val viewPendingIntent = lastOutputUri?.let { buildViewImagePendingIntent(appContext, it) }
 
-        val notification = buildNotification(
+        postProgressNotification(
             context = appContext,
+            notificationManager = nm,
             title = title,
             contentText = contentText,
             progress = 100,
@@ -198,7 +202,6 @@ object AutoWatermarkProgressNotifier {
             contentIntent = viewPendingIntent,
             timeoutMs = COMPLETE_TIMEOUT_MS,
         )
-        nm.notify(PROGRESS_NOTIFICATION_ID, notification)
 
         val job = notifierScope.launch {
             delay(COMPLETE_FALLBACK_CANCEL_MS)
@@ -273,7 +276,57 @@ object AutoWatermarkProgressNotifier {
         )
     }
 
-    private fun buildNotification(
+    private fun postProgressNotification(
+        context: Context,
+        notificationManager: NotificationManager,
+        title: String,
+        contentText: String,
+        progress: Int,
+        shortCriticalText: String,
+        isCompleted: Boolean,
+        twoStepLiveMode: Boolean,
+        contentIntent: PendingIntent?,
+        timeoutMs: Long,
+    ) {
+        val tier = LiveUpdatesDevicePolicy.resolveSupportTier(context)
+        val shouldAttemptLiveUpdates = LiveUpdatesDevicePolicy.shouldUseLiveUpdates(
+            tier = tier,
+            mode = liveUpdatesMode,
+        ) && canPostPromotedNotifications(context)
+
+        if (shouldAttemptLiveUpdates && Build.VERSION.SDK_INT >= LiveUpdatesDevicePolicy.MIN_LIVE_UPDATES_SDK) {
+            val postedLiveUpdate = runCatching {
+                val liveNotification = buildLiveUpdatesNotification(
+                    context = context,
+                    title = title,
+                    contentText = contentText,
+                    progress = progress,
+                    shortCriticalText = shortCriticalText,
+                    isCompleted = isCompleted,
+                    twoStepLiveMode = twoStepLiveMode,
+                    contentIntent = contentIntent,
+                    timeoutMs = timeoutMs,
+                )
+                notificationManager.notify(PROGRESS_NOTIFICATION_ID, liveNotification)
+            }.isSuccess
+            if (postedLiveUpdate) return
+        }
+
+        val classicNotification = buildClassicProgressNotification(
+            context = context,
+            title = title,
+            contentText = contentText,
+            progress = progress,
+            isCompleted = isCompleted,
+            contentIntent = contentIntent,
+            timeoutMs = timeoutMs,
+        )
+        runCatching {
+            notificationManager.notify(PROGRESS_NOTIFICATION_ID, classicNotification)
+        }
+    }
+
+    private fun buildLiveUpdatesNotification(
         context: Context,
         title: String,
         contentText: String,
@@ -284,104 +337,92 @@ object AutoWatermarkProgressNotifier {
         contentIntent: PendingIntent?,
         timeoutMs: Long,
     ): Notification {
-        return if (Build.VERSION.SDK_INT >= 36) {
-            val trackerIconRes = if (isCompleted) R.drawable.ic_check else R.drawable.ic_tracker_dot
-            val progressStyle = Notification.ProgressStyle().apply {
-                if (twoStepLiveMode) {
-                    addProgressSegment(Notification.ProgressStyle.Segment(35))
-                    addProgressSegment(Notification.ProgressStyle.Segment(65))
-                    addProgressPoint(Notification.ProgressStyle.Point(35))
-                } else {
-                    addProgressSegment(Notification.ProgressStyle.Segment(100))
-                }
-                setProgress(progress)
-                setProgressTrackerIcon(Icon.createWithResource(context, trackerIconRes))
+        val trackerIconRes = if (isCompleted) R.drawable.ic_check else R.drawable.ic_tracker_dot
+        val progressStyle = Notification.ProgressStyle().apply {
+            if (twoStepLiveMode) {
+                addProgressSegment(Notification.ProgressStyle.Segment(35))
+                addProgressSegment(Notification.ProgressStyle.Segment(65))
+                addProgressPoint(Notification.ProgressStyle.Point(35))
+            } else {
+                addProgressSegment(Notification.ProgressStyle.Segment(100))
             }
-
-            val extras = Bundle().apply {
-                putBoolean(EXTRA_REQUEST_PROMOTED_ONGOING, true)
-            }
-
-            val builder = Notification.Builder(context, VrcFrameApp.CHANNEL_AUTO_WATERMARK_PROGRESS)
-                .setSmallIcon(R.drawable.ic_tile_watermark)
-                .setContentTitle(title)
-                .setContentText(contentText)
-                .setOngoing(true)
-                .setOnlyAlertOnce(true)
-                .setStyle(progressStyle)
-                .setShortCriticalText(shortCriticalText)
-                .addExtras(extras)
-                .setTimeoutAfter(timeoutMs)
-
-            if (contentIntent != null) {
-                builder.setContentIntent(contentIntent)
-                if (isCompleted) {
-                    builder.setAutoCancel(true)
-                }
-            }
-
-            builder.build()
-        } else {
-            val builder = NotificationCompat.Builder(
-                context,
-                VrcFrameApp.CHANNEL_AUTO_WATERMARK_PROGRESS,
-            )
-                .setSmallIcon(R.drawable.ic_tile_watermark)
-                .setContentTitle(title)
-                .setContentText(contentText)
-                .setProgress(100, progress, false)
-                .setOngoing(!isCompleted)
-                .setOnlyAlertOnce(true)
-                .setSilent(true)
-                .setTimeoutAfter(timeoutMs)
-                .setPriority(NotificationCompat.PRIORITY_HIGH)
-
-            if (contentIntent != null) {
-                builder.setContentIntent(contentIntent)
-                if (isCompleted) {
-                    builder.setAutoCancel(true)
-                }
-            }
-
-            builder.build()
+            setProgress(progress)
+            setProgressTrackerIcon(Icon.createWithResource(context, trackerIconRes))
         }
+
+        val extras = Bundle().apply {
+            putBoolean(EXTRA_REQUEST_PROMOTED_ONGOING, true)
+        }
+
+        val builder = Notification.Builder(context, VrcFrameApp.CHANNEL_AUTO_WATERMARK_PROGRESS)
+            .setSmallIcon(R.drawable.ic_tile_watermark)
+            .setContentTitle(title)
+            .setContentText(contentText)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setStyle(progressStyle)
+            .setShortCriticalText(shortCriticalText)
+            .addExtras(extras)
+            .setTimeoutAfter(timeoutMs)
+
+        if (contentIntent != null) {
+            builder.setContentIntent(contentIntent)
+            if (isCompleted) {
+                builder.setAutoCancel(true)
+            }
+        }
+
+        return builder.build()
     }
 
-    fun isLiveUpdatesSupported(): Boolean = Build.VERSION.SDK_INT >= 36
+    private fun buildClassicProgressNotification(
+        context: Context,
+        title: String,
+        contentText: String,
+        progress: Int,
+        isCompleted: Boolean,
+        contentIntent: PendingIntent?,
+        timeoutMs: Long,
+    ): Notification {
+        val builder = NotificationCompat.Builder(
+            context,
+            VrcFrameApp.CHANNEL_AUTO_WATERMARK_PROGRESS,
+        )
+            .setSmallIcon(if (isCompleted) R.drawable.ic_check else R.drawable.ic_tile_watermark)
+            .setContentTitle(title)
+            .setContentText(contentText)
+            .setOngoing(!isCompleted)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setTimeoutAfter(timeoutMs)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
 
-    fun canPostPromotedNotifications(context: Context): Boolean {
-        if (Build.VERSION.SDK_INT < 36) return true
-        val nm = context.getSystemService(NotificationManager::class.java) ?: return false
-        return runCatching { nm.canPostPromotedNotifications() }.getOrDefault(false)
+        if (!isCompleted) {
+            builder.setProgress(100, progress, false)
+        } else {
+            builder.setProgress(0, 0, false)
+        }
+
+        if (contentIntent != null) {
+            builder.setContentIntent(contentIntent)
+            if (isCompleted) {
+                builder.setAutoCancel(true)
+            }
+        }
+
+        return builder.build()
     }
+
+    fun isLiveUpdatesSupported(): Boolean =
+        Build.VERSION.SDK_INT >= LiveUpdatesDevicePolicy.MIN_LIVE_UPDATES_SDK
+
+    fun canPostPromotedNotifications(context: Context): Boolean =
+        PermissionHelper.canPostPromotedNotifications(context)
 
     fun openPromotedNotificationSettings(context: Context) {
-        if (Build.VERSION.SDK_INT >= 36) {
-            val promoIntent = Intent(Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS).apply {
-                putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            try {
-                context.startActivity(promoIntent)
-                return
-            } catch (_: ActivityNotFoundException) {
-                // Fallback below
-            } catch (_: Throwable) {
-                // Fallback below
-            }
-        }
-        val fallbackIntent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
-            putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        runCatching { context.startActivity(fallbackIntent) }
+        PermissionHelper.openPromotedNotificationSettings(context)
     }
 
-    private fun hasNotificationPermission(context: Context): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true
-        return ContextCompat.checkSelfPermission(
-            context,
-            Manifest.permission.POST_NOTIFICATIONS,
-        ) == PackageManager.PERMISSION_GRANTED
-    }
+    private fun hasNotificationPermission(context: Context): Boolean =
+        PermissionHelper.hasNotificationPermission(context)
 }

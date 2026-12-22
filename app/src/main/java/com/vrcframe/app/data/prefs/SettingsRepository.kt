@@ -9,8 +9,10 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.vrcframe.app.data.model.DateFormatStyle
+import com.vrcframe.app.data.model.LiveUpdatesMode
 import com.vrcframe.app.data.model.LocationGranularity
 import com.vrcframe.app.data.model.WatermarkSettings
+import com.vrcframe.app.service.AutoWatermarkProgressNotifier
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -31,6 +33,11 @@ class SettingsRepository(private val context: Context) {
         val AUTO_WATERMARK_ENABLED = booleanPreferencesKey("auto_watermark_enabled")
         val ALLOW_ONLINE_GEOCODING = booleanPreferencesKey("allow_online_geocoding")
         val OVERLAY_BUBBLE_ENABLED = booleanPreferencesKey("overlay_bubble_enabled")
+        val LIVE_UPDATES_MODE = stringPreferencesKey("live_updates_mode")
+        val HAS_SHOWN_NATIVE_UNVERIFIED_DIALOG =
+            booleanPreferencesKey("has_shown_native_unverified_dialog")
+        val HAS_COMPLETED_ONBOARDING_PERMISSIONS =
+            booleanPreferencesKey("has_completed_onboarding_permissions")
         val PROCESSED_MEDIA_IDS = stringPreferencesKey("processed_media_ids")
     }
 
@@ -45,6 +52,11 @@ class SettingsRepository(private val context: Context) {
             autoWatermarkEnabled = prefs[Keys.AUTO_WATERMARK_ENABLED] ?: false,
             allowOnlineGeocoding = prefs[Keys.ALLOW_ONLINE_GEOCODING] ?: false,
             overlayBubbleEnabled = prefs[Keys.OVERLAY_BUBBLE_ENABLED] ?: true,
+            liveUpdatesMode = LiveUpdatesMode.fromName(prefs[Keys.LIVE_UPDATES_MODE]),
+            hasShownNativeUnverifiedDialog =
+                prefs[Keys.HAS_SHOWN_NATIVE_UNVERIFIED_DIALOG] ?: false,
+            hasCompletedOnboardingPermissions =
+                prefs[Keys.HAS_COMPLETED_ONBOARDING_PERMISSIONS] ?: false,
         )
     }
 
@@ -84,6 +96,19 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun updateOverlayBubbleEnabled(enabled: Boolean) {
         context.settingsDataStore.edit { it[Keys.OVERLAY_BUBBLE_ENABLED] = enabled }
+    }
+
+    suspend fun updateLiveUpdatesMode(mode: LiveUpdatesMode) {
+        AutoWatermarkProgressNotifier.setLiveUpdatesMode(mode)
+        context.settingsDataStore.edit { it[Keys.LIVE_UPDATES_MODE] = mode.name }
+    }
+
+    suspend fun markNativeUnverifiedDialogShown() {
+        context.settingsDataStore.edit { it[Keys.HAS_SHOWN_NATIVE_UNVERIFIED_DIALOG] = true }
+    }
+
+    suspend fun markOnboardingPermissionsCompleted() {
+        context.settingsDataStore.edit { it[Keys.HAS_COMPLETED_ONBOARDING_PERMISSIONS] = true }
     }
 
     suspend fun isMediaIdProcessed(mediaId: Long): Boolean {

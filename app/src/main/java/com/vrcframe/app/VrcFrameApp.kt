@@ -4,12 +4,25 @@ import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.os.Build
+import com.vrcframe.app.data.prefs.SettingsRepository
+import com.vrcframe.app.service.AutoWatermarkProgressNotifier
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 class VrcFrameApp : Application() {
+
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun onCreate() {
         super.onCreate()
         createNotificationChannels()
+        appScope.launch {
+            SettingsRepository(applicationContext).settingsFlow.collect { settings ->
+                AutoWatermarkProgressNotifier.setLiveUpdatesMode(settings.liveUpdatesMode)
+            }
+        }
     }
 
     private fun createNotificationChannels() {
@@ -26,7 +39,18 @@ class VrcFrameApp : Application() {
                 setShowBadge(false)
             }
 
-            // Dedicated silent high-importance channel for heads-up & Android 16+ Live Updates
+            nm.createNotificationChannel(monitorChannel)
+            ensureProgressNotificationChannel(applicationContext)
+        }
+    }
+
+    companion object {
+        const val CHANNEL_CAMERA_MONITOR = "vrcframe_camera_monitor"
+        const val CHANNEL_AUTO_WATERMARK_PROGRESS = "auto_watermark_progress"
+
+        fun ensureProgressNotificationChannel(context: android.content.Context) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+            val nm = context.getSystemService(NotificationManager::class.java) ?: return
             val progressChannel = NotificationChannel(
                 CHANNEL_AUTO_WATERMARK_PROGRESS,
                 "自动加框进度",
@@ -37,14 +61,7 @@ class VrcFrameApp : Application() {
                 enableVibration(false)
                 setShowBadge(false)
             }
-
-            nm.createNotificationChannel(monitorChannel)
             nm.createNotificationChannel(progressChannel)
         }
-    }
-
-    companion object {
-        const val CHANNEL_CAMERA_MONITOR = "vrcframe_camera_monitor"
-        const val CHANNEL_AUTO_WATERMARK_PROGRESS = "auto_watermark_progress"
     }
 }

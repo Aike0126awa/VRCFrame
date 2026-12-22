@@ -4,11 +4,15 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.vrcframe.app.data.model.DateFormatStyle
+import com.vrcframe.app.data.model.LiveUpdatesMode
 import com.vrcframe.app.data.model.LocationGranularity
 import com.vrcframe.app.data.model.WatermarkSettings
 import com.vrcframe.app.data.prefs.SettingsRepository
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -16,11 +20,16 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     private val repository = SettingsRepository(application)
 
-    val settings: StateFlow<WatermarkSettings> = repository.settingsFlow.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = WatermarkSettings(),
-    )
+    private val _isSettingsLoaded = MutableStateFlow(false)
+    val isSettingsLoaded: StateFlow<Boolean> = _isSettingsLoaded.asStateFlow()
+
+    val settings: StateFlow<WatermarkSettings> = repository.settingsFlow
+        .onEach { _isSettingsLoaded.value = true }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = WatermarkSettings(),
+        )
 
     fun setAuthorName(name: String) = viewModelScope.launch {
         repository.updateAuthorName(name)
@@ -52,5 +61,17 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     fun setOverlayBubbleEnabled(enabled: Boolean) = viewModelScope.launch {
         repository.updateOverlayBubbleEnabled(enabled)
+    }
+
+    fun setLiveUpdatesMode(mode: LiveUpdatesMode) = viewModelScope.launch {
+        repository.updateLiveUpdatesMode(mode)
+    }
+
+    fun markNativeUnverifiedDialogShown() = viewModelScope.launch {
+        repository.markNativeUnverifiedDialogShown()
+    }
+
+    fun markOnboardingPermissionsCompleted() = viewModelScope.launch {
+        repository.markOnboardingPermissionsCompleted()
     }
 }

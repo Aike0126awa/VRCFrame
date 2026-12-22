@@ -16,14 +16,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -41,9 +46,11 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.vrcframe.app.service.AutoWatermarkProgressNotifier
+import com.vrcframe.app.data.model.LiveUpdatesMode
 import com.vrcframe.app.service.BatterySettingsHelper
 import com.vrcframe.app.service.CameraMonitorService
+import com.vrcframe.app.service.LiveUpdatesDevicePolicy
+import com.vrcframe.app.service.LiveUpdatesSupportTier
 import com.vrcframe.app.service.PermissionHelper
 import com.vrcframe.app.ui.picker.MediaStoreGalleryPicker
 import com.vrcframe.app.ui.preview.PreviewScreen
@@ -137,6 +144,20 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private enum class OnboardingPermissionStep {
+    IDLE,
+    WAITING_RUNTIME_PERMISSIONS,
+    SHOW_OPLUS_COMBINED_DIALOG,
+    WAITING_OPLUS_COMBINED_SETTINGS,
+    SHOW_BANNER_DIALOG,
+    WAITING_BANNER_SETTINGS,
+    SHOW_PROMOTED_DIALOG,
+    WAITING_PROMOTED_SETTINGS,
+    SHOW_OVERLAY_DIALOG,
+    WAITING_OVERLAY_SETTINGS,
+    FINISHED,
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun VrcFrameMainApp(
@@ -149,6 +170,7 @@ private fun VrcFrameMainApp(
     val scope = rememberCoroutineScope()
     val previewState by previewViewModel.uiState.collectAsStateWithLifecycle()
     val settings by settingsViewModel.settings.collectAsStateWithLifecycle()
+    val isSettingsLoaded by settingsViewModel.isSettingsLoaded.collectAsStateWithLifecycle()
     val isMonitorRunning by CameraMonitorService.isRunning.collectAsStateWithLifecycle()
     val shouldOpenSettings by openSettingsTrigger.collectAsStateWithLifecycle()
 
@@ -156,18 +178,99 @@ private fun VrcFrameMainApp(
     var showInAppGalleryPicker by remember { mutableStateOf(false) }
     var pendingStartMonitorAfterGrant by remember { mutableStateOf(false) }
     var pendingOpenPickerAfterGrant by remember { mutableStateOf(false) }
+    var pendingPromptPromotedAfterGrant by remember { mutableStateOf(false) }
+    var highlightLiveUpdatesCard by remember { mutableStateOf(false) }
+    var onboardingStep by rememberSaveable { mutableStateOf(OnboardingPermissionStep.IDLE) }
     val snackbarHostState = remember { SnackbarHostState() }
 
     val requiredPermissions = remember { PermissionHelper.requiredPermissionsForAutoMonitor() }
+    val liveUpdatesTier = remember { LiveUpdatesDevicePolicy.resolveSupportTier(context) }
+    val isOplusRom = remember { LiveUpdatesDevicePolicy.isOplusRom(context) }
+    val isHarmonyOrEmui = remember { LiveUpdatesDevicePolicy.isHarmonyOrEmuiRom(context) }
+    val usesAppSettingsForBanner = remember {
+        LiveUpdatesDevicePolicy.usesAppNotificationSettingsForBanner(context)
+    }
 
     var permissionStatus by remember {
         mutableStateOf(PermissionHelper.checkStatus(context))
     }
     var canPostPromotedNotifications by remember {
-        mutableStateOf(AutoWatermarkProgressNotifier.canPostPromotedNotifications(context))
+        mutableStateOf(PermissionHelper.canPostPromotedNotifications(context))
     }
     var hasOverlayPermission by remember {
         mutableStateOf(Settings.canDrawOverlays(context))
+    }
+
+    fun finishOnboarding() {
+        permissionStatus = PermissionHelper.checkStatus(context)
+        canPostPromotedNotifications = PermissionHelper.canPostPromotedNotifications(context)
+        hasOverlayPermission = Settings.canDrawOverlays(context)
+        onboardingStep = OnboardingPermissionStep.FINISHED
+        settingsViewModel.markOnboardingPermissionsCompleted()
+    }
+
+    fun advanceAfterPromotedStep() {
+        canPostPromotedNotifications = PermissionHelper.canPostPromotedNotifications(context)
+        hasOverlayPermission = Settings.canDrawOverlays(context)
+        if (!hasOverlayPermission) {
+            onboardingStep = OnboardingPermissionStep.SHOW_OVERLAY_DIALOG
+        } else {
+            finishOnboarding()
+        }
+    }
+
+    fun advanceAfterBannerStep() {
+        permissionStatus = PermissionHelper.checkStatus(context)
+        canPostPromotedNotifications = PermissionHelper.canPostPromotedNotifications(context)
+        hasOverlayPermission = Settings.canDrawOverlays(context)
+        val needPromotedStep = Build.VERSION.SDK_INT >= LiveUpdatesDevicePolicy.MIN_LIVE_UPDATES_SDK &&
+            LiveUpdatesDevicePolicy.shouldPromptForPromotedNotificationPermission(
+                tier = liveUpdatesTier,
+                mode = settings.liveUpdatesMode,
+            ) &&
+            !canPostPromotedNotifications
+        if (needPromotedStep) {
+            onboardingStep = OnboardingPermissionStep.SHOW_PROMOTED_DIALOG
+        } else {
+            advanceAfterPromotedStep()
+        }
+    }
+
+    fun advanceAfterRuntimePermissions() {
+        permissionStatus = PermissionHelper.checkStatus(context)
+        canPostPromotedNotifications = PermissionHelper.canPostPromotedNotifications(context)
+        hasOverlayPermission = Settings.canDrawOverlays(context)
+        if (isOplusRom) {
+            if (permissionStatus.hasNotifications) {
+                onboardingStep = OnboardingPermissionStep.SHOW_OPLUS_COMBINED_DIALOG
+            } else {
+                advanceAfterPromotedStep()
+            }
+            return
+        }
+        if (permissionStatus.hasNotifications) {
+            onboardingStep = OnboardingPermissionStep.SHOW_BANNER_DIALOG
+        } else {
+            advanceAfterBannerStep()
+        }
+    }
+
+    fun maybePromptPromotedNotificationPermission(mode: LiveUpdatesMode) {
+        val shouldPrompt = LiveUpdatesDevicePolicy.shouldPromptForPromotedNotificationPermission(
+            tier = liveUpdatesTier,
+            mode = mode,
+        ) && !PermissionHelper.canPostPromotedNotifications(context)
+        if (!shouldPrompt) return
+        scope.launch {
+            val result = snackbarHostState.showSnackbar(
+                message = "请前往系统通知设置开启「实况窗 / 流体云实时活动」",
+                actionLabel = "去授权",
+                duration = SnackbarDuration.Long,
+            )
+            if (result == SnackbarResult.ActionPerformed) {
+                PermissionHelper.openPromotedNotificationSettings(context)
+            }
+        }
     }
 
     // Re-check permissions & trigger catch-up scan whenever user returns to VRCFrame
@@ -176,7 +279,7 @@ private fun VrcFrameMainApp(
             if (event == Lifecycle.Event.ON_RESUME) {
                 permissionStatus = PermissionHelper.checkStatus(context)
                 canPostPromotedNotifications =
-                    AutoWatermarkProgressNotifier.canPostPromotedNotifications(context)
+                    PermissionHelper.canPostPromotedNotifications(context)
                 hasOverlayPermission = Settings.canDrawOverlays(context)
                 if (CameraMonitorService.isRunning.value) {
                     CameraMonitorService.refreshOverlayVisibility()
@@ -197,15 +300,61 @@ private fun VrcFrameMainApp(
         }
     }
 
+    val oplusCombinedSettingsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) {
+        canPostPromotedNotifications = PermissionHelper.canPostPromotedNotifications(context)
+        if (onboardingStep == OnboardingPermissionStep.WAITING_OPLUS_COMBINED_SETTINGS) {
+            advanceAfterPromotedStep()
+        }
+    }
+
+    val bannerSettingsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) {
+        if (onboardingStep == OnboardingPermissionStep.WAITING_BANNER_SETTINGS) {
+            advanceAfterBannerStep()
+        }
+    }
+
+    val promotedSettingsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) {
+        canPostPromotedNotifications = PermissionHelper.canPostPromotedNotifications(context)
+        if (onboardingStep == OnboardingPermissionStep.WAITING_PROMOTED_SETTINGS) {
+            advanceAfterPromotedStep()
+        }
+    }
+
+    val overlaySettingsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) {
+        hasOverlayPermission = Settings.canDrawOverlays(context)
+        if (onboardingStep == OnboardingPermissionStep.WAITING_OVERLAY_SETTINGS) {
+            finishOnboarding()
+        }
+    }
+
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) {
         val updated = PermissionHelper.checkStatus(context)
         permissionStatus = updated
+        canPostPromotedNotifications = PermissionHelper.canPostPromotedNotifications(context)
+        if (onboardingStep == OnboardingPermissionStep.WAITING_RUNTIME_PERMISSIONS) {
+            advanceAfterRuntimePermissions()
+        }
         if (pendingStartMonitorAfterGrant) {
             pendingStartMonitorAfterGrant = false
             if (updated.allGrantedForAutoMonitor) {
                 CameraMonitorService.start(context)
+                maybePromptPromotedNotificationPermission(settings.liveUpdatesMode)
+            }
+        }
+        if (pendingPromptPromotedAfterGrant) {
+            pendingPromptPromotedAfterGrant = false
+            if (updated.hasNotifications) {
+                maybePromptPromotedNotificationPermission(settings.liveUpdatesMode)
             }
         }
         if (pendingOpenPickerAfterGrant) {
@@ -219,6 +368,23 @@ private fun VrcFrameMainApp(
                 systemPhotoPickerLauncher.launch(
                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                 )
+            }
+        }
+    }
+
+    LaunchedEffect(isSettingsLoaded, settings.hasCompletedOnboardingPermissions) {
+        if (!isSettingsLoaded) return@LaunchedEffect
+        if (settings.hasCompletedOnboardingPermissions) {
+            onboardingStep = OnboardingPermissionStep.FINISHED
+            return@LaunchedEffect
+        }
+        if (onboardingStep == OnboardingPermissionStep.IDLE) {
+            val missing = PermissionHelper.missingPermissionsForAutoMonitor(context)
+            if (missing.isNotEmpty()) {
+                onboardingStep = OnboardingPermissionStep.WAITING_RUNTIME_PERMISSIONS
+                permissionLauncher.launch(missing)
+            } else {
+                advanceAfterRuntimePermissions()
             }
         }
     }
@@ -250,6 +416,203 @@ private fun VrcFrameMainApp(
             },
         )
         return
+    }
+
+    if (onboardingStep == OnboardingPermissionStep.SHOW_OPLUS_COMBINED_DIALOG) {
+        val supportsLiveUpdatesOnOplus =
+            Build.VERSION.SDK_INT >= LiveUpdatesDevicePolicy.MIN_LIVE_UPDATES_SDK &&
+                LiveUpdatesDevicePolicy.shouldPromptForPromotedNotificationPermission(
+                    tier = liveUpdatesTier,
+                    mode = settings.liveUpdatesMode,
+                )
+        AlertDialog(
+            onDismissRequest = { advanceAfterPromotedStep() },
+            title = {
+                Text(
+                    if (supportsLiveUpdatesOnOplus) {
+                        "开启流体云与横幅通知（推荐）"
+                    } else {
+                        "开启横幅通知（推荐）"
+                    }
+                )
+            },
+            text = {
+                Text(
+                    if (supportsLiveUpdatesOnOplus) {
+                        "前往系统通知设置，同时开启「流体云 / 实况通知」与「横幅通知」，即可在后台加框时正常弹出顶部进度胶囊与完成提示。"
+                    } else {
+                        "前往系统通知设置开启「横幅通知」，即可在后台加框时正常弹出顶部进度与完成提示。"
+                    }
+                )
+            },
+            dismissButton = {
+                TextButton(onClick = { advanceAfterPromotedStep() }) {
+                    Text("暂不")
+                }
+            },
+            confirmButton = {
+                FilledTonalButton(
+                    onClick = {
+                        onboardingStep = OnboardingPermissionStep.WAITING_OPLUS_COMBINED_SETTINGS
+                        val launched = PermissionHelper.launchAppNotificationSettings(
+                            context = context,
+                            addNewTaskFlag = false,
+                        ) { intent ->
+                            oplusCombinedSettingsLauncher.launch(intent)
+                        }
+                        if (!launched) {
+                            advanceAfterPromotedStep()
+                        }
+                    },
+                ) {
+                    Text("去开启")
+                }
+            },
+        )
+    } else if (onboardingStep == OnboardingPermissionStep.SHOW_BANNER_DIALOG) {
+        AlertDialog(
+            onDismissRequest = { advanceAfterBannerStep() },
+            title = { Text("开启通知横幅显示（推荐）") },
+            text = {
+                Text(
+                    when {
+                        isHarmonyOrEmui ->
+                            "受鸿蒙 / EMUI 系统权限限制，无法直达横幅开关。点击「去开启」进入应用信息页后，点「通知管理」并开启「横幅通知」，即可在后台加框时弹出顶部进度与完成提示。"
+                        usesAppSettingsForBanner ->
+                            "国产系统默认可能会关闭应用横幅通知。前往通知管理开启「横幅通知」，可确保后台加框进度与完成提示在屏幕顶部正常弹出。"
+                        else ->
+                            "前往通知渠道设置开启「横幅通知」，可确保后台加框进度与完成提示在屏幕顶部正常弹出。"
+                    }
+                )
+            },
+            dismissButton = {
+                TextButton(onClick = { advanceAfterBannerStep() }) {
+                    Text("暂不")
+                }
+            },
+            confirmButton = {
+                FilledTonalButton(
+                    onClick = {
+                        onboardingStep = OnboardingPermissionStep.WAITING_BANNER_SETTINGS
+                        val launched = PermissionHelper.launchProgressChannelNotificationSettings(
+                            context = context,
+                            addNewTaskFlag = false,
+                        ) { intent ->
+                            bannerSettingsLauncher.launch(intent)
+                        }
+                        if (!launched) {
+                            advanceAfterBannerStep()
+                        }
+                    },
+                ) {
+                    Text("去开启")
+                }
+            },
+        )
+    } else if (onboardingStep == OnboardingPermissionStep.SHOW_PROMOTED_DIALOG) {
+        AlertDialog(
+            onDismissRequest = { advanceAfterPromotedStep() },
+            title = { Text("开启实况窗 / 流体云权限") },
+            text = {
+                Text(
+                    "需要前往系统通知设置中开启「实况窗 / 流体云实时活动」，以便在后台加框时显示灵动胶囊进度；未开启将自动降级为经典静音通知。"
+                )
+            },
+            dismissButton = {
+                TextButton(onClick = { advanceAfterPromotedStep() }) {
+                    Text("暂不")
+                }
+            },
+            confirmButton = {
+                FilledTonalButton(
+                    onClick = {
+                        onboardingStep = OnboardingPermissionStep.WAITING_PROMOTED_SETTINGS
+                        val launched = PermissionHelper.launchPromotedNotificationSettings(
+                            context = context,
+                            addNewTaskFlag = false,
+                        ) { intent ->
+                            promotedSettingsLauncher.launch(intent)
+                        }
+                        if (!launched) {
+                            advanceAfterPromotedStep()
+                        }
+                    },
+                ) {
+                    Text("去开启")
+                }
+            },
+        )
+    } else if (onboardingStep == OnboardingPermissionStep.SHOW_OVERLAY_DIALOG) {
+        AlertDialog(
+            onDismissRequest = { finishOnboarding() },
+            title = { Text("开启悬浮窗权限（可选）") },
+            text = {
+                Text(
+                    "授予悬浮窗权限后，开启后台自动监听时会在屏幕边缘显示极小状态浮标，可防止 ColorOS 等系统墓碑冻结后台进程。"
+                )
+            },
+            dismissButton = {
+                TextButton(onClick = { finishOnboarding() }) {
+                    Text("暂不")
+                }
+            },
+            confirmButton = {
+                FilledTonalButton(
+                    onClick = {
+                        onboardingStep = OnboardingPermissionStep.WAITING_OVERLAY_SETTINGS
+                        val launched = runCatching {
+                            overlaySettingsLauncher.launch(
+                                PermissionHelper.buildOverlayPermissionIntent(
+                                    context = context,
+                                    addNewTaskFlag = false,
+                                )
+                            )
+                        }.isSuccess
+                        if (!launched) {
+                            finishOnboarding()
+                        }
+                    },
+                ) {
+                    Text("去开启")
+                }
+            },
+        )
+    }
+
+    val showNativeUnverifiedDialog = isSettingsLoaded &&
+        settings.hasCompletedOnboardingPermissions &&
+        liveUpdatesTier == LiveUpdatesSupportTier.NATIVE_UNVERIFIED &&
+        settings.liveUpdatesMode == LiveUpdatesMode.AUTO &&
+        !settings.hasShownNativeUnverifiedDialog
+
+    if (showNativeUnverifiedDialog) {
+        AlertDialog(
+            onDismissRequest = { settingsViewModel.markNativeUnverifiedDialogShown() },
+            title = { Text("关于实况窗（Live Updates）") },
+            text = {
+                Text(
+                    "当前系统原生支持，但未经实测，所以 Live Updates 默认关闭，您可以强制开启，若测试无法使用请提交 Issue，若可以使用也请提交 Issue 告知我们！"
+                )
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { settingsViewModel.markNativeUnverifiedDialogShown() },
+                ) {
+                    Text("知道了")
+                }
+            },
+            confirmButton = {
+                FilledTonalButton(
+                    onClick = {
+                        settingsViewModel.markNativeUnverifiedDialogShown()
+                        selectedTab = 1
+                        highlightLiveUpdatesCard = true
+                    },
+                ) {
+                    Text("跳转到设置项")
+                }
+            },
+        )
     }
 
     Scaffold(
@@ -307,14 +670,17 @@ private fun VrcFrameMainApp(
                 settings = settings,
                 permissionStatus = permissionStatus,
                 isMonitorServiceRunning = isMonitorRunning,
-                showLiveUpdatesPrompt = AutoWatermarkProgressNotifier.isLiveUpdatesSupported() &&
-                    !canPostPromotedNotifications,
+                liveUpdatesTier = liveUpdatesTier,
+                canPostPromotedNotifications = canPostPromotedNotifications,
+                highlightLiveUpdatesCard = highlightLiveUpdatesCard,
+                onHighlightLiveUpdatesConsumed = { highlightLiveUpdatesCard = false },
                 hasOverlayPermission = hasOverlayPermission,
                 isColorOsDevice = isColorOs,
                 onToggleAutoMonitor = { enabled ->
                     if (enabled) {
                         if (PermissionHelper.hasAutoMonitorPermissions(context)) {
                             CameraMonitorService.start(context)
+                            maybePromptPromotedNotificationPermission(settings.liveUpdatesMode)
                         } else {
                             pendingStartMonitorAfterGrant = true
                             permissionLauncher.launch(requiredPermissions)
@@ -334,9 +700,26 @@ private fun VrcFrameMainApp(
                     ).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
                     runCatching { context.startActivity(intent) }
                 },
-                onRequestPermissions = { permissionLauncher.launch(requiredPermissions) },
+                onRequestPermissions = {
+                    pendingPromptPromotedAfterGrant = true
+                    permissionLauncher.launch(requiredPermissions)
+                },
+                onLiveUpdatesModeChange = { mode ->
+                    settingsViewModel.setLiveUpdatesMode(mode)
+                    if (mode == LiveUpdatesMode.FORCE_ENABLE) {
+                        if (!permissionStatus.hasNotifications) {
+                            pendingPromptPromotedAfterGrant = true
+                            permissionLauncher.launch(requiredPermissions)
+                        } else {
+                            maybePromptPromotedNotificationPermission(mode)
+                        }
+                    }
+                },
                 onOpenPromotedNotificationSettings = {
-                    AutoWatermarkProgressNotifier.openPromotedNotificationSettings(context)
+                    PermissionHelper.openPromotedNotificationSettings(context)
+                },
+                onOpenBannerNotificationSettings = {
+                    PermissionHelper.openProgressChannelNotificationSettings(context)
                 },
                 onOpenBatterySettings = { BatterySettingsHelper.openBatteryKeepAliveSettings(context) },
                 onAuthorNameChange = settingsViewModel::setAuthorName,
