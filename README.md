@@ -28,9 +28,20 @@
 
 以下为 VRCFrame 实机成片效果展示（左图为**实况照片**提取内嵌动态画面的循环演示，原图在相册中支持长按播放并保留原音轨；右图为**原相机拍摄后后台自动加框**生成效果）：
 
-| 实况照片动态效果 | 原相机后台自动加框效果 |
-| :---: | :---: |
-| ![VRCFrame Live Photo Showcase](docs/showcase_1.webp) | ![VRCFrame Auto-Processed Camera Showcase](docs/showcase_auto.jpg) |
+<table>
+  <tr>
+    <th width="50%" align="center">实况照片动态效果</th>
+    <th width="50%" align="center">原相机后台自动加框效果</th>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/showcase_1.webp" alt="VRCFrame Live Photo Showcase" width="100%" />
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/showcase_auto.jpg" alt="VRCFrame Auto-Processed Camera Showcase" width="100%" />
+    </td>
+  </tr>
+</table>
 
 ---
 
