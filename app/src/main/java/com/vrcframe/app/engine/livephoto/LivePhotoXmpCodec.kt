@@ -45,6 +45,7 @@ object LivePhotoXmpCodec {
         val containerVideoLength: Long? = null,
         val opCameraVideoLength: Long? = null,
         val microVideoOffset: Long? = null,
+        val hasMicroVideoV1: Boolean = false,
         /** Ordered map of localName -> value for all `OpCamera:*` attributes found in source XMP. */
         val opCameraAttributes: Map<String, String> = emptyMap(),
     )
@@ -136,19 +137,24 @@ object LivePhotoXmpCodec {
             containerVideoLength = containerVideoLength,
             opCameraVideoLength = opVideoLen,
             microVideoOffset = microVideoOffset,
+            hasMicroVideoV1 = microVideoFlag || microVideoOffset != null,
             opCameraAttributes = opCameraAttrs,
         )
     }
 
     /**
      * Generates a clean Motion Photo v2 XMP packet with dynamic ColorOS `OpCamera:*` passthrough,
-     * exact [newMp4LengthBytes], and zero `hdrgm` / `GainMap` entries.
+     * optional MicroVideo v1 dual-compatibility attributes (for HyperOS 3 / ZTE MyOS), exact
+     * [newMp4LengthBytes] (and optional trailing bytes for Huawei/Honor `LIVE_` footer), and zero
+     * `hdrgm` / `GainMap` entries.
      */
     fun buildRemuxedXmp(
         original: LivePhotoXmpInfo,
         newMp4LengthBytes: Long,
+        trailingBytesAfterMp4: Long = 0L,
     ): String {
         require(newMp4LengthBytes > 0L) { "MP4 length must be positive" }
+        val totalContainerVideoLength = newMp4LengthBytes + trailingBytesAfterMp4.coerceAtLeast(0L)
 
         val hasOpCamera = original.opCameraAttributes.isNotEmpty()
         val mergedOpAttrs = LinkedHashMap<String, String>()
@@ -178,6 +184,15 @@ object LivePhotoXmpCodec {
             sb.append("\n      GCamera:MotionPhotoPresentationTimestampUs=\"$ts\"")
         }
 
+        if (original.hasMicroVideoV1 && !hasOpCamera) {
+            sb.append("\n      GCamera:MicroVideo=\"1\"")
+            sb.append("\n      GCamera:MicroVideoVersion=\"1\"")
+            sb.append("\n      GCamera:MicroVideoOffset=\"$totalContainerVideoLength\"")
+            if (ts != null) {
+                sb.append("\n      GCamera:MicroVideoPresentationTimestampUs=\"$ts\"")
+            }
+        }
+
         for ((key, value) in mergedOpAttrs) {
             sb.append("\n      OpCamera:").append(key).append("=\"").append(escapeXmlAttr(value)).append("\"")
         }
@@ -196,7 +211,7 @@ object LivePhotoXmpCodec {
         sb.append("            <Container:Item\n")
         sb.append("              Item:Mime=\"video/mp4\"\n")
         sb.append("              Item:Semantic=\"MotionPhoto\"\n")
-        sb.append("              Item:Length=\"").append(newMp4LengthBytes).append("\"/>\n")
+        sb.append("              Item:Length=\"").append(totalContainerVideoLength).append("\"/>\n")
         sb.append("          </rdf:li>\n")
         sb.append("        </rdf:Seq>\n")
         sb.append("      </Container:Directory>\n")

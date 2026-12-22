@@ -54,8 +54,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.vrcframe.app.R
 import com.vrcframe.app.data.media.MediaStoreExporter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -108,15 +110,15 @@ fun MediaStoreGalleryPicker(
             TopAppBar(
                 navigationIcon = {
                     IconButton(onClick = onDismiss) {
-                        Icon(Icons.Default.Close, contentDescription = "关闭")
+                        Icon(Icons.Default.Close, contentDescription = stringResource(R.string.close))
                     }
                 },
                 title = {
                     Text(
                         if (selectedOrder.isEmpty()) {
-                            "选择相册原图"
+                            stringResource(R.string.picker_title_empty)
                         } else {
-                            "已选 ${selectedOrder.size} 张"
+                            stringResource(R.string.picker_title_selected, selectedOrder.size)
                         }
                     )
                 },
@@ -131,8 +133,9 @@ fun MediaStoreGalleryPicker(
                             }
                         },
                     ) {
+                        val confirmLabel = stringResource(R.string.picker_confirm)
                         Text(
-                            text = if (selectedOrder.isEmpty()) "完成" else "完成 (${selectedOrder.size})",
+                            text = if (selectedOrder.isEmpty()) confirmLabel else "$confirmLabel (${selectedOrder.size})",
                             fontWeight = FontWeight.SemiBold,
                         )
                     }
@@ -154,7 +157,7 @@ fun MediaStoreGalleryPicker(
                         FilterChip(
                             selected = selectedBucket == null,
                             onClick = { selectedBucket = null },
-                            label = { Text("全部 (${allPhotos.size})") },
+                            label = { Text(stringResource(R.string.picker_all_albums, allPhotos.size)) },
                         )
                     }
                     items(buckets, key = { it.first }) { (bucket, count) ->
@@ -174,13 +177,13 @@ fun MediaStoreGalleryPicker(
             } else if (visiblePhotos.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(
-                        text = "相册中暂无可选照片",
+                        text = stringResource(R.string.picker_empty),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             } else {
                 LazyVerticalGrid(
-                    columns = GridCells.Fixed(3),
+                    columns = GridCells.Adaptive(minSize = 110.dp),
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(2.dp),
                     horizontalArrangement = Arrangement.spacedBy(2.dp),

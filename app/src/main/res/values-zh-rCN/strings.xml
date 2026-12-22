@@ -1,0 +1,160 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">VRCFrame</string>
+    <string name="tile_label">VRC 水印</string>
+    <string name="photographer_prefix">拍摄者</string>
+
+    <!-- Navigation & TopBar -->
+    <string name="nav_frame">加框</string>
+    <string name="nav_settings">设置</string>
+    <string name="close">关闭</string>
+
+    <!-- Preview Screen -->
+    <string name="preview_content_desc">水印预览</string>
+    <string name="preview_prev_photo">上一张</string>
+    <string name="preview_next_photo">下一张</string>
+    <string name="preview_photo_counter">第 %1$d / %2$d 张</string>
+    <string name="preview_edit_title">单张信息微调</string>
+    <string name="preview_author_label">拍摄者用户名</string>
+    <string name="preview_date_label">拍摄日期</string>
+    <string name="preview_location_label">地点（留空隐藏）</string>
+    <string name="preview_note_label">可选 Note 留言（底部居中）</string>
+    <string name="preview_note_placeholder">默认留空，保持纯净底栏</string>
+    <string name="preview_live_photo_badge">已识别实况照片</string>
+    <string name="preview_preserve_live_photo">保留实况照片动态</string>
+    <string name="preview_export_current">保存当前照片到相册</string>
+    <string name="preview_export_all">一键导出全部 (%1$d)</string>
+    <string name="preview_repick">重新选图</string>
+    <string name="preview_empty_title">VRChat Prints 拍立得相框</string>
+    <string name="preview_empty_desc">从相册选择照片或从系统相册直接分享，自动生成 1:1 复刻纯白相框，完整支持实况照片与 GPS 地点解析。</string>
+    <string name="preview_pick_button">从相册选择照片</string>
+    <string name="preview_grant_location_hint">建议授予原图位置权限，以确保准确读取相册照片的 GPS 信息。</string>
+    <string name="preview_grant_button">去授权</string>
+    <string name="preview_gps_no_gps_external">未检测到位置信息；系统分享可能会抹除隐私数据，建议使用应用内选图</string>
+    <string name="preview_gps_no_gps">原图无 GPS 坐标（留空将自动隐藏定位图标，也可手动填写）</string>
+    <string name="preview_gps_geocode_failed">已读到坐标 (%1$s, %2$s)，但系统解析失败（可手动填写或在设置中开启联网反查）</string>
+    <string name="preview_gps_resolved">已自动从原图 EXIF 解析拍摄地点</string>
+
+    <!-- Preview ViewModel & Export messages -->
+    <string name="error_cannot_read_photo">无法读取该图片</string>
+    <string name="export_in_progress">正在导出原图…</string>
+    <string name="export_batch_progress">正在导出 %1$d / %2$d…</string>
+    <string name="export_saved_live">已保存实况照片到 Pictures/VRCFrame/%1$s</string>
+    <string name="export_saved_static">已保存照片到 Pictures/VRCFrame/%1$s</string>
+    <string name="export_failed">导出失败：%1$s</string>
+    <string name="export_all_done">已全部导出 %1$d 张到 Pictures/VRCFrame/</string>
+    <string name="export_all_partial">导出完成：成功 %1$d 张，失败 %2$d 张</string>
+    <string name="snackbar_picker_fallback">未授予相册权限，已降级为系统选图（可能无法读取 GPS 位置）</string>
+
+    <!-- Gallery Picker -->
+    <string name="picker_title_empty">选择相册原图</string>
+    <string name="picker_title_selected">已选 %1$d 张</string>
+    <string name="picker_confirm">确定</string>
+    <string name="picker_all_albums">全部 (%1$d)</string>
+    <string name="picker_empty">暂无可用照片</string>
+
+    <!-- Settings Screen -->
+    <string name="settings_auto_monitor_title">后台自动加框监听（较耗电）</string>
+    <string name="settings_auto_monitor_running">监听中：正在后台实时监听 DCIM/Camera 新拍照片并自动加框至 Pictures/VRCFrame</string>
+    <string name="settings_auto_monitor_idle">开启后将常挂后台实时监听相册新增照片并自动加框，因需保持后台运行会导致较明显耗电，建议按需开启</string>
+    <string name="settings_overlay_title">悬浮窗防冻结浮标</string>
+    <string name="settings_overlay_granted">监听时在屏幕边缘显示极简半透明浮标（可拖动、点击可快速停止），帮助豁免系统后台冻结。</string>
+    <string name="settings_overlay_denied">授予悬浮窗权限后，监听时在屏幕边缘显示小浮标以保持后台活跃；未授权时仍可正常使用。</string>
+    <string name="settings_grant_action">去授权</string>
+    <string name="settings_battery_coloros">应用耗电管理 / 后台保活设置</string>
+    <string name="settings_battery_generic">忽略电池优化 / 后台保活设置</string>
+    <string name="settings_coloros_tombstone_hint">提示：受 ColorOS 17 系统墓碑机制限制，退至后台后进程可能被系统自动冻结（此时几乎零耗电）。若拍完照未实时触发，下拉通知栏点一下常驻通知或切回 VRCFrame，解冻后将自动批量补齐刚拍的照片。</string>
+
+    <string name="settings_permissions_title">权限状态检查</string>
+    <string name="settings_permissions_grant_all">一键授权</string>
+    <string name="settings_permissions_ready">全部就绪</string>
+    <string name="settings_perm_media_read">读取相册照片</string>
+    <string name="settings_perm_media_location">读取原图 GPS 位置</string>
+    <string name="settings_perm_notifications">前台监听常驻通知</string>
+    <string name="settings_perm_granted">已授权</string>
+    <string name="settings_perm_denied">未授权</string>
+
+    <string name="settings_live_updates_title">实况窗 / Live Updates</string>
+    <string name="settings_live_mode_auto">自动（推荐）</string>
+    <string name="settings_live_mode_force">强制开启（实验性）</string>
+    <string name="settings_live_mode_classic">经典通知</string>
+    <string name="settings_live_tier_below_a16">当前系统低于 Android 16，不支持 Live Updates，将自动使用经典静音进度通知。</string>
+    <string name="settings_live_tier_verified">当前设备已实机验证支持 ColorOS 流体云 / Live Updates，自动模式将启用进度胶囊与两段式进度。</string>
+    <string name="settings_live_tier_native_unverified">当前系统原生支持 Android 16 Live Updates 但未经实测，自动模式默认降级为经典静音进度通知；可切换为「强制开启（实验性）」尝试体验。</string>
+    <string name="settings_live_tier_unsupported">当前系统属于已知未适配原生 Live Updates 的定制系统，自动模式将降级为经典静音进度通知。</string>
+    <string name="settings_live_perm_notif_missing_title">尚未授予通知权限</string>
+    <string name="settings_live_perm_notif_missing_desc">请先授予通知权限，才能展示后台进度通知与实况窗胶囊。</string>
+    <string name="settings_live_perm_label">实况窗 / 流体云实时活动权限</string>
+    <string name="settings_live_perm_enabled">已开启</string>
+    <string name="settings_live_perm_disabled_title">实况窗权限未开启</string>
+    <string name="settings_live_perm_disabled_desc">请前往系统通知设置开启「实况窗 / 流体云实时活动」，未开启时将自动降级为经典静音进度通知。</string>
+    <string name="settings_banner_button">横幅通知设置</string>
+
+    <string name="settings_language_card_title">语言与水印文字</string>
+    <string name="settings_app_language_label">应用语言 / Language</string>
+    <string name="settings_lang_follow_system">跟随系统</string>
+    <string name="settings_lang_zh_cn">简体中文</string>
+    <string name="settings_lang_zh_tw">繁體中文</string>
+    <string name="settings_lang_en">English</string>
+    <string name="settings_watermark_language_label">水印文字语言</string>
+    <string name="settings_wm_lang_follow_app">跟随应用语言</string>
+    <string name="settings_wm_lang_en">English (Taken by)</string>
+    <string name="settings_wm_lang_zh_cn">简体中文 (拍摄者)</string>
+    <string name="settings_wm_lang_zh_tw">繁體中文 (拍攝者)</string>
+
+    <string name="settings_defaults_title">水印默认信息</string>
+    <string name="settings_author_label">默认拍摄者用户名</string>
+    <string name="settings_date_format_label">日期显示格式</string>
+    <string name="settings_date_mm_dd_yyyy">MM/dd/yyyy（VRChat 默认）</string>
+    <string name="settings_date_yyyy_mm_dd">yyyy/MM/dd（中式日期）</string>
+    <string name="settings_location_granularity_label">GPS 地点显示粒度</string>
+    <string name="settings_loc_city">城市</string>
+    <string name="settings_loc_city_district">城市 · 区县</string>
+    <string name="settings_loc_detailed">详细地点</string>
+    <string name="settings_fallback_location_label">无定位时默认兜底文案</string>
+    <string name="settings_fallback_location_placeholder">默认留空：自动隐藏定位图标与地点文字</string>
+    <string name="settings_online_geocoding_title">允许联网反查地名</string>
+    <string name="settings_online_geocoding_desc">仅在系统地名解析失败时向第三方逆地理服务（BigDataCloud）发送经纬度，默认关闭（内置离线地名库将始终自动兜底）。</string>
+
+    <string name="settings_export_title">导出与实况照片</string>
+    <string name="settings_jpeg_quality">输出 JPEG 画质</string>
+    <string name="settings_preserve_live_title">默认保留实况照片动态</string>
+    <string name="settings_preserve_live_desc">识别到 O Live Photo / Motion Photo 时同步给内嵌视频加框</string>
+
+    <!-- Onboarding & Dialogs -->
+    <string name="dialog_not_now">暂不</string>
+    <string name="dialog_open_settings">去开启</string>
+    <string name="dialog_got_it">知道了</string>
+    <string name="dialog_go_to_settings">跳转到设置项</string>
+    <string name="dialog_oplus_title_live">开启流体云与横幅通知（推荐）</string>
+    <string name="dialog_oplus_title_banner">开启横幅通知（推荐）</string>
+    <string name="dialog_oplus_body_live">前往系统通知设置，同时开启「流体云 / 实况通知」与「横幅通知」，即可在后台加框时正常弹出顶部进度胶囊与完成提示。</string>
+    <string name="dialog_oplus_body_banner">前往系统通知设置开启「横幅通知」，即可在后台加框时正常弹出顶部进度与完成提示。</string>
+    <string name="dialog_banner_title">开启通知横幅显示（推荐）</string>
+    <string name="dialog_banner_body_harmony">受鸿蒙 / EMUI 系统权限限制，无法直达横幅开关。点击「去开启」进入应用信息页后，点「通知管理」并开启「横幅通知」，即可在后台加框时弹出顶部进度与完成提示。</string>
+    <string name="dialog_banner_body_oem">国产系统默认可能会关闭应用横幅通知。前往通知管理开启「横幅通知」，可确保后台加框进度与完成提示在屏幕顶部正常弹出。</string>
+    <string name="dialog_banner_body_aosp">前往通知渠道设置开启「横幅通知」，可确保后台加框进度与完成提示在屏幕顶部正常弹出。</string>
+    <string name="dialog_promoted_title">开启实况窗 / 流体云权限</string>
+    <string name="dialog_promoted_body">需要前往系统通知设置中开启「实况窗 / 流体云实时活动」，以便在后台加框时显示灵动胶囊进度；未开启将自动降级为经典静音通知。</string>
+    <string name="dialog_overlay_title">开启悬浮窗权限（可选）</string>
+    <string name="dialog_overlay_body">授予悬浮窗权限后，开启后台自动监听时会在屏幕边缘显示极小状态浮标，可防止 ColorOS 等系统墓碑冻结后台进程。</string>
+    <string name="dialog_native_unverified_title">关于实况窗（Live Updates）</string>
+    <string name="dialog_native_unverified_body">当前系统原生支持，但未经实测，所以 Live Updates 默认关闭，您可以强制开启，若测试无法使用请提交 Issue，若可以使用也请提交 Issue 告知我们！</string>
+    <string name="snackbar_promoted_prompt">请前往系统通知设置开启「实况窗 / 流体云实时活动」</string>
+
+    <!-- Notifications & Channels -->
+    <string name="channel_monitor_name">后台自动加框监听</string>
+    <string name="channel_monitor_desc">开启自动加框后显示的前台常驻通知</string>
+    <string name="channel_progress_name">自动加框进度</string>
+    <string name="channel_progress_desc">检测到新照片自动加框时的静音进度提示（支持实时更新 / 流体云）</string>
+    <string name="notif_processing_live">正在处理实况%1$s</string>
+    <string name="notif_processing_static">正在加框%1$s</string>
+    <string name="notif_waiting_live_title">等待实况数据 (1/2)</string>
+    <string name="notif_waiting_live_text">正在等待相机写入实况视频…</string>
+    <string name="notif_waiting_live_short">实况…</string>
+    <string name="notif_complete_single">相框已生成</string>
+    <string name="notif_complete_multi">已为 %1$d 张照片添加相框</string>
+    <string name="notif_complete_tap_view">点击查看图片</string>
+    <string name="notif_complete_saved_dir">已保存至 Pictures/VRCFrame</string>
+    <string name="notif_failed_title">VRCFrame 自动加框失败</string>
+</resources>

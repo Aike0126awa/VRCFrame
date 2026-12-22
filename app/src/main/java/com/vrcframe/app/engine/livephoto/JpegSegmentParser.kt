@@ -12,12 +12,26 @@ object JpegSegmentParser {
 
     private val XMP_STANDARD_HEADER = "http://ns.adobe.com/xap/1.0/\u0000".toByteArray(Charsets.US_ASCII)
     private val FTYP_MAGIC = byteArrayOf('f'.code.toByte(), 't'.code.toByte(), 'y'.code.toByte(), 'p'.code.toByte())
+    private val SAMSUNG_MOTION_PHOTO_DATA = "MotionPhoto_Data".toByteArray(Charsets.US_ASCII)
+    private val SAMSUNG_SEFT_MAGIC = "SEFT".toByteArray(Charsets.US_ASCII)
+    private val HUAWEI_LIVE_REGEX = Regex("LIVE_(\\d+)\\s*$")
+
+    enum class LivePhotoVendorFormat {
+        NONE,
+        MOTION_PHOTO_V2,
+        MICRO_VIDEO_V1,
+        COLOROS_OLIVE,
+        SAMSUNG_ONE_UI,
+        HUAWEI_HONOR_LIVE,
+    }
 
     data class ParsedJpegInfo(
         val primaryJpegEndOffset: Int,
         val standardXmpXml: String?,
         val mp4StartOffset: Int?,
         val mp4BoxEndOffset: Int?,
+        val vendorFormat: LivePhotoVendorFormat = LivePhotoVendorFormat.NONE,
+        val huaweiHonorTrailerPrefix: String? = null,
     )
 
     /**
@@ -102,15 +116,122 @@ object JpegSegmentParser {
         }
 
         val eoiEnd = primaryEnd ?: bytes.size
-        val mp4Start = findMp4FtypStart(bytes, eoiEnd)
+        val xmpInfo = LivePhotoXmpCodec.parseXmp(xmpXml)
+
+        // 1. Samsung One UI: "MotionPhoto_Data" directly precedes the real full-res MP4
+        // (skipping any earlier low-res "MotionPhoto_AutoPlay" preview clip in SEF)
+        val samsungDataStart = findSamsungMotionPhotoDataMp4Start(bytes, eoiEnd)
+        val mp4Start = samsungDataStart
+            ?: findXmpGuidedMp4Start(bytes, eoiEnd, xmpInfo)
+            ?: findMp4FtypStart(bytes, eoiEnd)
         val mp4End = mp4Start?.let { computeCleanIsoBmffEnd(bytes, it) }
+
+        val huaweiTrailerPrefix = if (mp4End != null && mp4End < bytes.size) {
+            extractHuaweiHonorTrailerPrefix(bytes, mp4End)
+        } else {
+            null
+        }
+
+        val vendorFormat = when {
+            mp4Start == null -> LivePhotoVendorFormat.NONE
+            xmpInfo.opCameraAttributes.isNotEmpty() -> LivePhotoVendorFormat.COLOROS_OLIVE
+            samsungDataStart != null || hasSamsungSeftTail(bytes) -> LivePhotoVendorFormat.SAMSUNG_ONE_UI
+            huaweiTrailerPrefix != null -> LivePhotoVendorFormat.HUAWEI_HONOR_LIVE
+            xmpInfo.microVideoOffset != null && xmpInfo.containerVideoLength == null ->
+                LivePhotoVendorFormat.MICRO_VIDEO_V1
+            else -> LivePhotoVendorFormat.MOTION_PHOTO_V2
+        }
 
         return ParsedJpegInfo(
             primaryJpegEndOffset = eoiEnd,
             standardXmpXml = xmpXml,
             mp4StartOffset = mp4Start,
             mp4BoxEndOffset = mp4End,
+            vendorFormat = vendorFormat,
+            huaweiHonorTrailerPrefix = huaweiTrailerPrefix,
         )
+    }
+
+    /**
+     * Locates Samsung One UI's full-resolution `MotionPhoto_Data` MP4 box after [searchFrom],
+     * avoiding false matches on the smaller `MotionPhoto_AutoPlay` clip that precedes it.
+     */
+    private fun findSamsungMotionPhotoDataMp4Start(bytes: ByteArray, searchFrom: Int): Int? {
+        val markerPos = indexOfBytes(bytes, SAMSUNG_MOTION_PHOTO_DATA, searchFrom.coerceAtLeast(0))
+        if (markerPos < 0) return null
+        val candidate = markerPos + SAMSUNG_MOTION_PHOTO_DATA.size
+        return if (isValidFtypBoxAt(bytes, candidate)) candidate else null
+    }
+
+    /**
+     * Uses XMP `Container:Directory` `Item:Length` or `GCamera:MicroVideoOffset` to jump directly
+     * to the exact MP4 start when the MP4 sits at `fileSize - length`.
+     */
+    private fun findXmpGuidedMp4Start(
+        bytes: ByteArray,
+        eoiEnd: Int,
+        xmpInfo: LivePhotoXmpCodec.LivePhotoXmpInfo,
+    ): Int? {
+        val candidates = listOfNotNull(
+            xmpInfo.containerVideoLength,
+            xmpInfo.microVideoOffset,
+        )
+        for (len in candidates) {
+            if (len <= 32L || len >= bytes.size.toLong()) continue
+            val start = (bytes.size.toLong() - len).toInt()
+            if (start >= eoiEnd && isValidFtypBoxAt(bytes, start)) {
+                return start
+            }
+        }
+        return null
+    }
+
+    private fun isValidFtypBoxAt(bytes: ByteArray, offset: Int): Boolean {
+        if (offset < 0 || offset + 16 > bytes.size) return false
+        if (bytes[offset + 4] != FTYP_MAGIC[0] ||
+            bytes[offset + 5] != FTYP_MAGIC[1] ||
+            bytes[offset + 6] != FTYP_MAGIC[2] ||
+            bytes[offset + 7] != FTYP_MAGIC[3]
+        ) {
+            return false
+        }
+        val boxSize = readUInt32BE(bytes, offset)
+        return boxSize in 16L..128L && (offset + boxSize) <= bytes.size
+    }
+
+    private fun hasSamsungSeftTail(bytes: ByteArray): Boolean {
+        if (bytes.size < SAMSUNG_SEFT_MAGIC.size) return false
+        return startsWith(bytes, bytes.size - SAMSUNG_SEFT_MAGIC.size, SAMSUNG_SEFT_MAGIC)
+    }
+
+    /**
+     * Detects Huawei HarmonyOS (`873:504             LIVE_7217824        `) and Honor MagicOS
+     * (`v2_f35              190:1000            LIVE_8165178        `) trailing metadata blocks,
+     * returning the fixed-width prefix before `LIVE_<len>` so it can be cleanly rewritten on export.
+     */
+    private fun extractHuaweiHonorTrailerPrefix(bytes: ByteArray, mp4End: Int): String? {
+        val tailLen = bytes.size - mp4End
+        if (tailLen !in 20..120) return null
+        val tailStr = String(bytes, mp4End, tailLen, Charsets.US_ASCII)
+        val match = HUAWEI_LIVE_REGEX.find(tailStr) ?: return null
+        return tailStr.substring(0, match.range.first)
+    }
+
+    fun buildHuaweiHonorTrailer(prefix: String, newMp4LengthBytes: Long): ByteArray {
+        val liveField = "LIVE_$newMp4LengthBytes".padEnd(20, ' ')
+        return (prefix + liveField).toByteArray(Charsets.US_ASCII)
+    }
+
+    private fun indexOfBytes(haystack: ByteArray, needle: ByteArray, start: Int): Int {
+        if (needle.isEmpty() || start + needle.size > haystack.size) return -1
+        val max = haystack.size - needle.size
+        outer@ for (i in start..max) {
+            for (j in needle.indices) {
+                if (haystack[i + j] != needle[j]) continue@outer
+            }
+            return i
+        }
+        return -1
     }
 
     /**

@@ -23,7 +23,6 @@ object FrameRenderer {
     private const val COLOR_TEXT = 0xFF262626.toInt()
     private const val COLOR_NOTE = 0xFF3A3A3A.toInt()
     private const val COLOR_ICON = 0xFF555555.toInt()
-    private const val PHOTOGRAPHER_LABEL = "拍摄者"
 
     /**
      * Renders the complete Polaroid-style VRChat Prints framed bitmap at full resolution.
@@ -104,10 +103,11 @@ object FrameRenderer {
         val photoLeft = spec.marginLeft.toFloat()
         val photoRight = (spec.marginLeft + spec.photoWidth).toFloat()
 
-        // --- Left side: "拍摄者" [person icon] <authorName> ---
+        // --- Left side: "<photographerLabel>" [person icon] <authorName> ---
+        val photographerLabel = params.photographerLabel.ifBlank { "Taken by" }
         var cursorX = photoLeft
-        canvas.drawText(PHOTOGRAPHER_LABEL, cursorX, baselineY, textPaint)
-        cursorX += textPaint.measureText(PHOTOGRAPHER_LABEL)
+        canvas.drawText(photographerLabel, cursorX, baselineY, textPaint)
+        cursorX += textPaint.measureText(photographerLabel)
 
         val author = params.authorName.trim()
         if (author.isNotEmpty()) {

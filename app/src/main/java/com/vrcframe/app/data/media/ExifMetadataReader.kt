@@ -7,11 +7,13 @@ import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
 import android.provider.OpenableColumns
+import android.util.Log
 import androidx.exifinterface.media.ExifInterface
 import com.vrcframe.app.data.model.DateFormatStyle
 import com.vrcframe.app.data.model.LocationGranularity
 import com.vrcframe.app.data.model.LocationResolveStatus
 import com.vrcframe.app.data.model.PhotoMetadata
+import com.vrcframe.app.data.model.ResolvedWatermarkLanguage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -27,6 +29,7 @@ import kotlin.coroutines.resume
 
 object ExifMetadataReader {
 
+    private const val TAG = "VRCFrameGeo"
     private const val GEOCODER_TIMEOUT_MS = 4500L
     private const val ONLINE_GEOCODER_TIMEOUT_MS = 5000
 
@@ -58,6 +61,8 @@ object ExifMetadataReader {
         granularity: LocationGranularity,
         fallbackLocation: String = "",
         allowOnlineGeocoding: Boolean = false,
+        resolvedLanguage: ResolvedWatermarkLanguage =
+            ResolvedWatermarkLanguage.fromLocale(Locale.getDefault()),
     ): PhotoMetadata = withContext(Dispatchers.IO) {
         var takenMillis: Long? = null
         var lat: Double? = null
@@ -93,14 +98,21 @@ object ExifMetadataReader {
         val locationStatus: LocationResolveStatus
 
         if (lat != null && lng != null) {
-            var geocoded = reverseGeocodeSystem(context, lat, lng, granularity)
+            var geocoded = reverseGeocodeSystem(context, lat, lng, granularity, resolvedLanguage.locale)
             if (geocoded.isBlank() && allowOnlineGeocoding) {
-                geocoded = reverseGeocodeOnline(lat, lng, granularity)
+                geocoded = reverseGeocodeOnline(lat, lng, granularity, resolvedLanguage)
+            }
+            if (geocoded.isBlank()) {
+                geocoded = OfflineGeoIndex.lookup(context, lat, lng, resolvedLanguage)
+                if (geocoded.isNotBlank()) {
+                    Log.d(TAG, "Resolved ($lat, $lng) via OfflineGeoIndex -> $geocoded")
+                }
             }
             if (geocoded.isNotBlank()) {
                 resolvedLocation = geocoded
                 locationStatus = LocationResolveStatus.RESOLVED
             } else {
+                Log.w(TAG, "All geocoding tiers returned empty for ($lat, $lng)")
                 resolvedLocation = fallbackLocation.trim()
                 locationStatus = LocationResolveStatus.GPS_GEOCODE_FAILED
             }
@@ -184,11 +196,19 @@ object ExifMetadataReader {
         latitude: Double,
         longitude: Double,
         granularity: LocationGranularity,
+        locale: Locale,
     ): String {
-        if (!Geocoder.isPresent()) return ""
+        if (!Geocoder.isPresent()) {
+            Log.d(TAG, "System Geocoder not present on device")
+            return ""
+        }
         val address = withTimeoutOrNull(GEOCODER_TIMEOUT_MS) {
-            fetchFirstAddress(context, latitude, longitude)
-        } ?: return ""
+            fetchFirstAddress(context, latitude, longitude, locale)
+        }
+        if (address == null) {
+            Log.d(TAG, "System Geocoder returned null/timeout for ($latitude, $longitude) locale=$locale")
+            return ""
+        }
         return formatAddress(address, granularity)
     }
 
@@ -196,8 +216,9 @@ object ExifMetadataReader {
         context: Context,
         latitude: Double,
         longitude: Double,
+        locale: Locale,
     ): Address? {
-        val geocoder = Geocoder(context, Locale.SIMPLIFIED_CHINESE)
+        val geocoder = Geocoder(context, locale)
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             suspendCancellableCoroutine { cont ->
                 try {
@@ -211,11 +232,13 @@ object ExifMetadataReader {
                             }
 
                             override fun onError(errorMessage: String?) {
+                                Log.w(TAG, "Geocoder.onError: $errorMessage")
                                 if (cont.isActive) cont.resume(null)
                             }
                         }
                     )
-                } catch (_: Throwable) {
+                } catch (t: Throwable) {
+                    Log.w(TAG, "Geocoder.getFromLocation threw: ${t.message}")
                     if (cont.isActive) cont.resume(null)
                 }
             }
@@ -224,6 +247,8 @@ object ExifMetadataReader {
                 runCatching {
                     @Suppress("DEPRECATION")
                     geocoder.getFromLocation(latitude, longitude, 1)?.firstOrNull()
+                }.onFailure {
+                    Log.w(TAG, "Legacy Geocoder failed: ${it.message}")
                 }.getOrNull()
             }
         }
@@ -238,12 +263,14 @@ object ExifMetadataReader {
         latitude: Double,
         longitude: Double,
         granularity: LocationGranularity,
+        resolvedLanguage: ResolvedWatermarkLanguage,
     ): String = withContext(Dispatchers.IO) {
         val urlStr = String.format(
             Locale.US,
-            "https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=%.6f&longitude=%.6f&localityLanguage=zh",
+            "https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=%.6f&longitude=%.6f&localityLanguage=%s",
             latitude,
             longitude,
+            resolvedLanguage.bigDataCloudLang,
         )
         var conn: HttpURLConnection? = null
         try {

@@ -1,6 +1,160 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">VRCFrame</string>
-    <string name="tile_label">VRC 水印</string>
-    <string name="photographer_prefix">拍摄者</string>
+    <string name="tile_label">VRC Frame</string>
+    <string name="photographer_prefix">Taken by</string>
+
+    <!-- Navigation & TopBar -->
+    <string name="nav_frame">Frame</string>
+    <string name="nav_settings">Settings</string>
+    <string name="close">Close</string>
+
+    <!-- Preview Screen -->
+    <string name="preview_content_desc">Watermark preview</string>
+    <string name="preview_prev_photo">Previous photo</string>
+    <string name="preview_next_photo">Next photo</string>
+    <string name="preview_photo_counter">Photo %1$d / %2$d</string>
+    <string name="preview_edit_title">Photo Overrides</string>
+    <string name="preview_author_label">Photographer</string>
+    <string name="preview_date_label">Date</string>
+    <string name="preview_location_label">Location (blank to hide)</string>
+    <string name="preview_note_label">Optional note (centered at bottom)</string>
+    <string name="preview_note_placeholder">Leave blank to keep clean bottom bar</string>
+    <string name="preview_live_photo_badge">Motion Photo detected</string>
+    <string name="preview_preserve_live_photo">Preserve Motion Photo animation</string>
+    <string name="preview_export_current">Save to Gallery</string>
+    <string name="preview_export_all">Export All (%1$d)</string>
+    <string name="preview_repick">Pick Photos</string>
+    <string name="preview_empty_title">VRChat Prints Style Frame</string>
+    <string name="preview_empty_desc">Pick photos from your gallery or share directly from your Gallery app to add clean white Polaroid frames with Motion Photo &amp; GPS support.</string>
+    <string name="preview_pick_button">Select Photos from Gallery</string>
+    <string name="preview_grant_location_hint">Grant original media location permission to read GPS EXIF accurately.</string>
+    <string name="preview_grant_button">Grant</string>
+    <string name="preview_gps_no_gps_external">No location found; system share may strip GPS EXIF. Use in-app picker for best results.</string>
+    <string name="preview_gps_no_gps">No GPS coordinates in photo (leave blank to hide pin, or type manually).</string>
+    <string name="preview_gps_geocode_failed">Read GPS (%1$s, %2$s), but geocoding failed (type manually or enable online lookup in Settings).</string>
+    <string name="preview_gps_resolved">Location auto-filled from EXIF GPS.</string>
+
+    <!-- Preview ViewModel & Export messages -->
+    <string name="error_cannot_read_photo">Unable to read image</string>
+    <string name="export_in_progress">Exporting photo…</string>
+    <string name="export_batch_progress">Exporting %1$d / %2$d…</string>
+    <string name="export_saved_live">Saved Motion Photo to Pictures/VRCFrame/%1$s</string>
+    <string name="export_saved_static">Saved photo to Pictures/VRCFrame/%1$s</string>
+    <string name="export_failed">Export failed: %1$s</string>
+    <string name="export_all_done">Exported all %1$d photos to Pictures/VRCFrame/</string>
+    <string name="export_all_partial">Export finished: %1$d succeeded, %2$d failed</string>
+    <string name="snackbar_picker_fallback">Gallery permission denied; falling back to system picker (GPS may be stripped).</string>
+
+    <!-- Gallery Picker -->
+    <string name="picker_title_empty">Select Gallery Photos</string>
+    <string name="picker_title_selected">%1$d Selected</string>
+    <string name="picker_confirm">Done</string>
+    <string name="picker_all_albums">All (%1$d)</string>
+    <string name="picker_empty">No photos found</string>
+
+    <!-- Settings Screen -->
+    <string name="settings_auto_monitor_title">Background Auto-Frame (Higher Battery)</string>
+    <string name="settings_auto_monitor_running">Active: monitoring DCIM/Camera and auto-framing new photos to Pictures/VRCFrame</string>
+    <string name="settings_auto_monitor_idle">Monitors new camera photos in background and auto-frames copies. Uses extra battery; enable on demand.</string>
+    <string name="settings_overlay_title">Anti-Freeze Floating Indicator</string>
+    <string name="settings_overlay_granted">Displays a tiny draggable edge dot while monitoring to prevent aggressive background freezing.</string>
+    <string name="settings_overlay_denied">Optional overlay permission keeps background monitoring active; still works without it.</string>
+    <string name="settings_grant_action">Grant</string>
+    <string name="settings_battery_coloros">App Battery Management / Keep-Alive</string>
+    <string name="settings_battery_generic">Ignore Battery Optimizations / Keep-Alive</string>
+    <string name="settings_coloros_tombstone_hint">Note: ColorOS 17 may freeze background processes (near-zero battery drain). Tap the persistent notification or reopen VRCFrame to catch up newly taken photos.</string>
+
+    <string name="settings_permissions_title">Permissions Check</string>
+    <string name="settings_permissions_grant_all">Grant All</string>
+    <string name="settings_permissions_ready">All Ready</string>
+    <string name="settings_perm_media_read">Read Gallery Photos</string>
+    <string name="settings_perm_media_location">Read Original GPS EXIF</string>
+    <string name="settings_perm_notifications">Foreground Monitor Notifications</string>
+    <string name="settings_perm_granted">Granted</string>
+    <string name="settings_perm_denied">Not Granted</string>
+
+    <string name="settings_live_updates_title">Live Updates / Fluid Cloud</string>
+    <string name="settings_live_mode_auto">Auto (Recommended)</string>
+    <string name="settings_live_mode_force">Force Enable (Experimental)</string>
+    <string name="settings_live_mode_classic">Classic Notification</string>
+    <string name="settings_live_tier_below_a16">System is below Android 16; Live Updates is unsupported and classic silent progress notifications will be used.</string>
+    <string name="settings_live_tier_verified">Verified on ColorOS for Live Updates / Fluid Cloud; Auto mode enables pill capsules and two-stage progress.</string>
+    <string name="settings_live_tier_native_unverified">Native Android 16 Live Updates supported but unverified; Auto mode defaults to classic silent notifications. Try Force Enable (Experimental).</string>
+    <string name="settings_live_tier_unsupported">Custom ROM without native Live Updates support; Auto mode uses classic silent progress notifications.</string>
+    <string name="settings_live_perm_notif_missing_title">Notification permission required</string>
+    <string name="settings_live_perm_notif_missing_desc">Grant notification permission first to show progress and Live Updates capsules.</string>
+    <string name="settings_live_perm_label">Live Updates / Fluid Cloud Permission</string>
+    <string name="settings_live_perm_enabled">Enabled</string>
+    <string name="settings_live_perm_disabled_title">Live Updates permission disabled</string>
+    <string name="settings_live_perm_disabled_desc">Enable Live Updates / Fluid Cloud in system notification settings, or it will fall back to classic silent notifications.</string>
+    <string name="settings_banner_button">Banner Notification Settings</string>
+
+    <string name="settings_language_card_title">Language &amp; Watermark</string>
+    <string name="settings_app_language_label">App Language</string>
+    <string name="settings_lang_follow_system">Follow System</string>
+    <string name="settings_lang_zh_cn">简体中文</string>
+    <string name="settings_lang_zh_tw">繁體中文</string>
+    <string name="settings_lang_en">English</string>
+    <string name="settings_watermark_language_label">Watermark Language</string>
+    <string name="settings_wm_lang_follow_app">Follow App</string>
+    <string name="settings_wm_lang_en">English (Taken by)</string>
+    <string name="settings_wm_lang_zh_cn">简体中文 (拍摄者)</string>
+    <string name="settings_wm_lang_zh_tw">繁體中文 (拍攝者)</string>
+
+    <string name="settings_defaults_title">Default Watermark Info</string>
+    <string name="settings_author_label">Default Photographer Name</string>
+    <string name="settings_date_format_label">Date Format</string>
+    <string name="settings_date_mm_dd_yyyy">MM/dd/yyyy (VRChat Default)</string>
+    <string name="settings_date_yyyy_mm_dd">yyyy/MM/dd</string>
+    <string name="settings_location_granularity_label">GPS Location Granularity</string>
+    <string name="settings_loc_city">City</string>
+    <string name="settings_loc_city_district">City · District</string>
+    <string name="settings_loc_detailed">Detailed</string>
+    <string name="settings_fallback_location_label">Fallback Location (when no GPS)</string>
+    <string name="settings_fallback_location_placeholder">Leave blank to hide location pin</string>
+    <string name="settings_online_geocoding_title">Allow Online Reverse Geocoding</string>
+    <string name="settings_online_geocoding_desc">Only sends coordinates to BigDataCloud when system Geocoder fails (off by default; offline index is always used as fallback).</string>
+
+    <string name="settings_export_title">Export &amp; Motion Photo</string>
+    <string name="settings_jpeg_quality">Output JPEG Quality</string>
+    <string name="settings_preserve_live_title">Preserve Motion Photo by Default</string>
+    <string name="settings_preserve_live_desc">Automatically frames embedded video when Motion Photo / O Live Photo is detected.</string>
+
+    <!-- Onboarding & Dialogs -->
+    <string name="dialog_not_now">Not Now</string>
+    <string name="dialog_open_settings">Open Settings</string>
+    <string name="dialog_got_it">Got It</string>
+    <string name="dialog_go_to_settings">Go to Settings</string>
+    <string name="dialog_oplus_title_live">Enable Fluid Cloud &amp; Banner Notifications</string>
+    <string name="dialog_oplus_title_banner">Enable Banner Notifications (Recommended)</string>
+    <string name="dialog_oplus_body_live">Open system notification settings and enable both Live Activities / Fluid Cloud and Banner Notifications so progress capsules and completion alerts appear cleanly.</string>
+    <string name="dialog_oplus_body_banner">Open system notification settings and enable Banner Notifications so framing progress and completion alerts appear at the top of the screen.</string>
+    <string name="dialog_banner_title">Enable Banner Notifications (Recommended)</string>
+    <string name="dialog_banner_body_harmony">Due to HarmonyOS / EMUI restrictions, apps cannot open the banner switch directly. Tap Open Settings, then tap Notifications and enable Banners.</string>
+    <string name="dialog_banner_body_oem">Some OEM ROMs disable banner notifications by default. Open notification settings and enable Banners so background progress pops up properly.</string>
+    <string name="dialog_banner_body_aosp">Open notification channel settings and enable Banners so background framing progress and completion alerts appear properly.</string>
+    <string name="dialog_promoted_title">Enable Live Updates / Fluid Cloud</string>
+    <string name="dialog_promoted_body">Enable Live Updates / Fluid Cloud in system notification settings to display pill progress capsules; otherwise classic silent notifications will be used.</string>
+    <string name="dialog_overlay_title">Enable Floating Indicator (Optional)</string>
+    <string name="dialog_overlay_body">Granting overlay permission displays a tiny edge dot during background monitoring to help prevent aggressive system freezing.</string>
+    <string name="dialog_native_unverified_title">About Live Updates</string>
+    <string name="dialog_native_unverified_body">Your OS supports native Android 16 Live Updates but has not been tested on real hardware yet, so Live Updates is off by default. You can force-enable it in Settings—please open a GitHub Issue whether it works or not!</string>
+    <string name="snackbar_promoted_prompt">Enable Live Updates / Fluid Cloud in system notification settings</string>
+
+    <!-- Notifications & Channels -->
+    <string name="channel_monitor_name">Background Auto-Frame Monitor</string>
+    <string name="channel_monitor_desc">Persistent notification while background auto-framing is active</string>
+    <string name="channel_progress_name">Auto-Frame Progress</string>
+    <string name="channel_progress_desc">Silent progress notifications for automatic framing (supports Live Updates / Fluid Cloud)</string>
+    <string name="notif_processing_live">Processing Motion Photo%1$s</string>
+    <string name="notif_processing_static">Framing photo%1$s</string>
+    <string name="notif_waiting_live_title">Waiting for Motion Photo (1/2)</string>
+    <string name="notif_waiting_live_text">Waiting for camera to finish writing video…</string>
+    <string name="notif_waiting_live_short">Live…</string>
+    <string name="notif_complete_single">Frame saved</string>
+    <string name="notif_complete_multi">Framed %1$d photos</string>
+    <string name="notif_complete_tap_view">Tap to view photo</string>
+    <string name="notif_complete_saved_dir">Saved to Pictures/VRCFrame</string>
+    <string name="notif_failed_title">VRCFrame auto-framing failed</string>
 </resources>

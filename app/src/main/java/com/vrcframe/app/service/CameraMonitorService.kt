@@ -549,12 +549,17 @@ class CameraMonitorService : Service() {
                     },
                 )
 
+                val resolvedWatermarkLang = com.vrcframe.app.data.model.ResolvedWatermarkLanguage.resolve(
+                    watermarkLanguage = settings.watermarkLanguage,
+                    appLanguage = settings.appLanguage,
+                )
                 val metadata = ExifMetadataReader.readMetadata(
                     context = applicationContext,
                     uri = item.contentUri,
                     granularity = settings.locationGranularity,
                     fallbackLocation = settings.fallbackLocation,
                     allowOnlineGeocoding = settings.allowOnlineGeocoding,
+                    resolvedLanguage = resolvedWatermarkLang,
                 )
 
                 val renderParams = WatermarkRenderParams(
@@ -562,6 +567,7 @@ class CameraMonitorService : Service() {
                     dateText = ExifMetadataReader.formatDate(metadata.takenTimeMillis, settings.dateFormat),
                     locationText = metadata.resolvedLocation,
                     noteText = "",
+                    photographerLabel = resolvedWatermarkLang.photographerPrefix,
                 )
 
                 when (

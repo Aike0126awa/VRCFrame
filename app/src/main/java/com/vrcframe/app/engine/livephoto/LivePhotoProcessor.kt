@@ -181,9 +181,21 @@ object LivePhotoProcessor {
                 }
 
                 val coverBytes = coverJpegFile.readBytes()
+                val huaweiTrailerBytes = if (
+                    parsed.vendorFormat == JpegSegmentParser.LivePhotoVendorFormat.HUAWEI_HONOR_LIVE &&
+                    parsed.huaweiHonorTrailerPrefix != null
+                ) {
+                    JpegSegmentParser.buildHuaweiHonorTrailer(
+                        prefix = parsed.huaweiHonorTrailerPrefix,
+                        newMp4LengthBytes = newMp4Length,
+                    )
+                } else {
+                    null
+                }
                 val newXmpXml = LivePhotoXmpCodec.buildRemuxedXmp(
                     original = xmpInfo,
                     newMp4LengthBytes = newMp4Length,
+                    trailingBytesAfterMp4 = huaweiTrailerBytes?.size?.toLong() ?: 0L,
                 )
                 val coverWithXmp = JpegSegmentParser.injectOrReplaceXmp(coverBytes, newXmpXml)
 
@@ -191,6 +203,9 @@ object LivePhotoProcessor {
                     fos.write(coverWithXmp)
                     outputMp4File.inputStream().use { mp4In ->
                         mp4In.copyTo(fos)
+                    }
+                    if (huaweiTrailerBytes != null) {
+                        fos.write(huaweiTrailerBytes)
                     }
                 }
 

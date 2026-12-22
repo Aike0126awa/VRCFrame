@@ -32,10 +32,10 @@ class VrcFrameApp : Application() {
             // Persistent low-importance channel for foreground camera monitor service
             val monitorChannel = NotificationChannel(
                 CHANNEL_CAMERA_MONITOR,
-                "后台自动加框监听",
+                getString(R.string.channel_monitor_name),
                 NotificationManager.IMPORTANCE_LOW,
             ).apply {
-                description = "开启自动加框后显示的前台常驻通知"
+                description = getString(R.string.channel_monitor_desc)
                 setShowBadge(false)
             }
 
@@ -53,10 +53,10 @@ class VrcFrameApp : Application() {
             val nm = context.getSystemService(NotificationManager::class.java) ?: return
             val progressChannel = NotificationChannel(
                 CHANNEL_AUTO_WATERMARK_PROGRESS,
-                "自动加框进度",
+                context.getString(R.string.channel_progress_name),
                 NotificationManager.IMPORTANCE_HIGH,
             ).apply {
-                description = "检测到新照片自动加框时的静音进度提示（支持实时更新 / 流体云）"
+                description = context.getString(R.string.channel_progress_desc)
                 setSound(null, null)
                 enableVibration(false)
                 setShowBadge(false)

@@ -5,9 +5,11 @@ import android.graphics.Bitmap
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.vrcframe.app.R
 import com.vrcframe.app.data.media.ExifMetadataReader
 import com.vrcframe.app.data.model.PhotoMetadata
 import com.vrcframe.app.data.model.ProcessResult
+import com.vrcframe.app.data.model.ResolvedWatermarkLanguage
 import com.vrcframe.app.data.model.WatermarkRenderParams
 import com.vrcframe.app.data.model.WatermarkSettings
 import com.vrcframe.app.data.prefs.SettingsRepository
@@ -52,8 +54,21 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     val settingsFlow = settingsRepository.settingsFlow
 
     private var cachedSourcePreview: Bitmap? = null
+    private var cachedPhotographerPrefix: String =
+        ResolvedWatermarkLanguage.fromLocale(java.util.Locale.getDefault()).photographerPrefix
     private var renderJob: Job? = null
     private var loadJob: Job? = null
+
+    fun refreshWatermarkLanguage(settings: WatermarkSettings) {
+        val resolved = ResolvedWatermarkLanguage.resolve(
+            watermarkLanguage = settings.watermarkLanguage,
+            appLanguage = settings.appLanguage,
+        )
+        if (cachedPhotographerPrefix != resolved.photographerPrefix) {
+            cachedPhotographerPrefix = resolved.photographerPrefix
+            rerenderPreview()
+        }
+    }
 
     fun setPhotos(uris: List<Uri>, fromExternalShare: Boolean = false) {
         if (uris.isEmpty()) return
@@ -90,6 +105,11 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
             _uiState.update { it.copy(isLoading = true) }
             val app = getApplication<Application>()
             val settings: WatermarkSettings = settingsRepository.getSettings()
+            val resolvedLang = ResolvedWatermarkLanguage.resolve(
+                watermarkLanguage = settings.watermarkLanguage,
+                appLanguage = settings.appLanguage,
+            )
+            cachedPhotographerPrefix = resolvedLang.photographerPrefix
 
             val rawMetadata = ExifMetadataReader.readMetadata(
                 context = app,
@@ -97,6 +117,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
                 granularity = settings.locationGranularity,
                 fallbackLocation = settings.fallbackLocation,
                 allowOnlineGeocoding = settings.allowOnlineGeocoding,
+                resolvedLanguage = resolvedLang,
             )
             val detectedLive = LivePhotoProcessor.detectIsLivePhoto(app, uri)
             val metadata = rawMetadata.copy(isLivePhoto = detectedLive)
@@ -126,7 +147,11 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
                     locationText = metadata.resolvedLocation,
                     preserveLivePhoto = settings.preserveLivePhoto,
                     isLoading = false,
-                    snackbarMessage = if (previewSource == null) "无法读取该图片" else null,
+                    snackbarMessage = if (previewSource == null) {
+                        app.getString(R.string.error_cannot_read_photo)
+                    } else {
+                        null
+                    },
                 )
             }
             rerenderPreview()
@@ -169,6 +194,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
             dateText = state.dateText,
             locationText = state.locationText,
             noteText = state.noteText,
+            photographerLabel = cachedPhotographerPrefix,
         )
         renderJob?.cancel()
         renderJob = viewModelScope.launch {
@@ -186,16 +212,25 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         if (state.isExporting) return
 
         viewModelScope.launch {
-            _uiState.update { it.copy(isExporting = true, exportProgressText = "正在导出原图...") }
+            val app = getApplication<Application>()
+            _uiState.update {
+                it.copy(isExporting = true, exportProgressText = app.getString(R.string.export_in_progress))
+            }
             val settings = settingsRepository.getSettings()
+            val resolvedLang = ResolvedWatermarkLanguage.resolve(
+                watermarkLanguage = settings.watermarkLanguage,
+                appLanguage = settings.appLanguage,
+            )
+            cachedPhotographerPrefix = resolvedLang.photographerPrefix
             val params = WatermarkRenderParams(
                 authorName = state.authorName,
                 dateText = state.dateText,
                 locationText = state.locationText,
                 noteText = state.noteText,
+                photographerLabel = resolvedLang.photographerPrefix,
             )
             val result = LivePhotoProcessor.processPhoto(
-                context = getApplication(),
+                context = app,
                 sourceUri = uri,
                 metadata = metadata,
                 params = params,
@@ -206,11 +241,12 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
                 },
             )
             val message = when (result) {
-                is ProcessResult.Success -> {
-                    val tag = if (result.isLivePhoto) "实况照片" else "照片"
-                    "已保存$tag 到 Pictures/VRCFrame/${result.displayName}"
+                is ProcessResult.Success -> if (result.isLivePhoto) {
+                    app.getString(R.string.export_saved_live, result.displayName)
+                } else {
+                    app.getString(R.string.export_saved_static, result.displayName)
                 }
-                is ProcessResult.Error -> "导出失败：${result.message}"
+                is ProcessResult.Error -> app.getString(R.string.export_failed, result.message)
             }
             _uiState.update {
                 it.copy(
@@ -231,12 +267,23 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
             _uiState.update { it.copy(isExporting = true) }
             val app = getApplication<Application>()
             val settings = settingsRepository.getSettings()
+            val resolvedLang = ResolvedWatermarkLanguage.resolve(
+                watermarkLanguage = settings.watermarkLanguage,
+                appLanguage = settings.appLanguage,
+            )
+            cachedPhotographerPrefix = resolvedLang.photographerPrefix
             var successCount = 0
             var failCount = 0
 
             uris.forEachIndexed { idx, uri ->
                 _uiState.update {
-                    it.copy(exportProgressText = "正在导出 ${idx + 1} / ${uris.size}...")
+                    it.copy(
+                        exportProgressText = app.getString(
+                            R.string.export_batch_progress,
+                            idx + 1,
+                            uris.size,
+                        )
+                    )
                 }
                 val metadata = if (idx == state.currentIndex && state.metadata != null) {
                     state.metadata
@@ -247,6 +294,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
                         granularity = settings.locationGranularity,
                         fallbackLocation = settings.fallbackLocation,
                         allowOnlineGeocoding = settings.allowOnlineGeocoding,
+                        resolvedLanguage = resolvedLang,
                     )
                 }
                 val params = if (idx == state.currentIndex) {
@@ -255,6 +303,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
                         dateText = state.dateText,
                         locationText = state.locationText,
                         noteText = state.noteText,
+                        photographerLabel = resolvedLang.photographerPrefix,
                     )
                 } else {
                     WatermarkRenderParams(
@@ -265,6 +314,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
                         ),
                         locationText = metadata.resolvedLocation,
                         noteText = "",
+                        photographerLabel = resolvedLang.photographerPrefix,
                     )
                 }
                 when (
@@ -288,9 +338,9 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
             }
 
             val msg = if (failCount == 0) {
-                "已全部导出 $successCount 张到 Pictures/VRCFrame/"
+                app.getString(R.string.export_all_done, successCount)
             } else {
-                "导出完成：成功 $successCount 张，失败 $failCount 张"
+                app.getString(R.string.export_all_partial, successCount, failCount)
             }
             _uiState.update {
                 it.copy(

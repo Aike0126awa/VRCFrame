@@ -3,9 +3,11 @@ package com.vrcframe.app.ui.settings
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.vrcframe.app.data.model.AppLanguage
 import com.vrcframe.app.data.model.DateFormatStyle
 import com.vrcframe.app.data.model.LiveUpdatesMode
 import com.vrcframe.app.data.model.LocationGranularity
+import com.vrcframe.app.data.model.WatermarkLanguage
 import com.vrcframe.app.data.model.WatermarkSettings
 import com.vrcframe.app.data.prefs.SettingsRepository
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -73,5 +75,13 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     fun markOnboardingPermissionsCompleted() = viewModelScope.launch {
         repository.markOnboardingPermissionsCompleted()
+    }
+
+    fun setAppLanguage(language: AppLanguage) = viewModelScope.launch {
+        repository.updateAppLanguage(language)
+    }
+
+    fun setWatermarkLanguage(language: WatermarkLanguage) = viewModelScope.launch {
+        repository.updateWatermarkLanguage(language)
     }
 }

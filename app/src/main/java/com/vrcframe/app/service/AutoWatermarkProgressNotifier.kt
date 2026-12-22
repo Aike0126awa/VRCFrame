@@ -108,9 +108,9 @@ object AutoWatermarkProgressNotifier {
         val safeIdx = currentIndex.coerceIn(1, safeTotal)
         val queueSuffix = if (safeTotal > 1) " ($safeIdx/$safeTotal)" else ""
         val title = customTitle ?: if (isLivePhoto) {
-            "正在处理实况$queueSuffix"
+            context.getString(R.string.notif_processing_live, queueSuffix)
         } else {
-            "正在加框$queueSuffix"
+            context.getString(R.string.notif_processing_static, queueSuffix)
         }
         val shortText = (customShortText ?: "${clamped}%").take(6)
 
@@ -147,10 +147,10 @@ object AutoWatermarkProgressNotifier {
         postProgressNotification(
             context = context,
             notificationManager = nm,
-            title = "等待实况数据 (1/2)",
-            contentText = "正在等待相机写入实况视频...",
+            title = context.getString(R.string.notif_waiting_live_title),
+            contentText = context.getString(R.string.notif_waiting_live_text),
             progress = 35,
-            shortCriticalText = "实况...",
+            shortCriticalText = context.getString(R.string.notif_waiting_live_short),
             isCompleted = false,
             twoStepLiveMode = true,
             contentIntent = resumePendingIntent,
@@ -183,11 +183,15 @@ object AutoWatermarkProgressNotifier {
         }
 
         val title = if (succeededCount == 1) {
-            "相框已生成"
+            appContext.getString(R.string.notif_complete_single)
         } else {
-            "已为 $succeededCount 张照片添加相框"
+            appContext.getString(R.string.notif_complete_multi, succeededCount)
         }
-        val contentText = if (lastOutputUri != null) "点击查看图片" else "已保存至 Pictures/VRCFrame"
+        val contentText = if (lastOutputUri != null) {
+            appContext.getString(R.string.notif_complete_tap_view)
+        } else {
+            appContext.getString(R.string.notif_complete_saved_dir)
+        }
         val viewPendingIntent = lastOutputUri?.let { buildViewImagePendingIntent(appContext, it) }
 
         postProgressNotification(
@@ -228,7 +232,7 @@ object AutoWatermarkProgressNotifier {
             VrcFrameApp.CHANNEL_AUTO_WATERMARK_PROGRESS,
         )
             .setSmallIcon(R.drawable.ic_tile_watermark)
-            .setContentTitle("VRCFrame 自动加框失败")
+            .setContentTitle(context.getString(R.string.notif_failed_title))
             .setContentText(reason.take(80))
             .setOngoing(false)
             .setAutoCancel(true)

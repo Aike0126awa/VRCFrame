@@ -1,5 +1,74 @@
 package com.vrcframe.app.data.model
 
+import java.util.Locale
+
+enum class AppLanguage(val languageTag: String) {
+    FOLLOW_SYSTEM(""),
+    ZH_CN("zh-Hans-CN"),
+    ZH_TW("zh-Hant-TW"),
+    EN("en");
+
+    companion object {
+        fun fromName(name: String?): AppLanguage =
+            entries.firstOrNull { it.name == name } ?: FOLLOW_SYSTEM
+    }
+}
+
+enum class WatermarkLanguage {
+    FOLLOW_APP,
+    EN,
+    ZH_CN,
+    ZH_TW;
+
+    companion object {
+        fun fromName(name: String?): WatermarkLanguage =
+            entries.firstOrNull { it.name == name } ?: FOLLOW_APP
+    }
+}
+
+enum class ResolvedWatermarkLanguage(
+    val photographerPrefix: String,
+    val locale: Locale,
+    val bigDataCloudLang: String,
+) {
+    ZH_CN("拍摄者", Locale.SIMPLIFIED_CHINESE, "zh"),
+    ZH_TW("拍攝者", Locale.TRADITIONAL_CHINESE, "zh-Hant"),
+    EN("Taken by", Locale.ENGLISH, "en");
+
+    companion object {
+        fun resolve(
+            watermarkLanguage: WatermarkLanguage,
+            appLanguage: AppLanguage = AppLanguage.FOLLOW_SYSTEM,
+            systemLocale: Locale = Locale.getDefault(),
+        ): ResolvedWatermarkLanguage {
+            return when (watermarkLanguage) {
+                WatermarkLanguage.EN -> EN
+                WatermarkLanguage.ZH_CN -> ZH_CN
+                WatermarkLanguage.ZH_TW -> ZH_TW
+                WatermarkLanguage.FOLLOW_APP -> when (appLanguage) {
+                    AppLanguage.EN -> EN
+                    AppLanguage.ZH_CN -> ZH_CN
+                    AppLanguage.ZH_TW -> ZH_TW
+                    AppLanguage.FOLLOW_SYSTEM -> fromLocale(systemLocale)
+                }
+            }
+        }
+
+        fun fromLocale(locale: Locale): ResolvedWatermarkLanguage {
+            if (!locale.language.equals("zh", ignoreCase = true)) {
+                return EN
+            }
+            val script = locale.script
+            val country = locale.country
+            val isTraditional = script.equals("Hant", ignoreCase = true) ||
+                country.equals("TW", ignoreCase = true) ||
+                country.equals("HK", ignoreCase = true) ||
+                country.equals("MO", ignoreCase = true)
+            return if (isTraditional) ZH_TW else ZH_CN
+        }
+    }
+}
+
 enum class DateFormatStyle(val pattern: String, val label: String) {
     MM_DD_YYYY("MM/dd/yyyy", "MM/dd/yyyy（VRChat 默认）"),
     YYYY_MM_DD("yyyy/MM/dd", "yyyy/MM/dd（中式日期）");
@@ -45,6 +114,8 @@ data class WatermarkSettings(
     val liveUpdatesMode: LiveUpdatesMode = LiveUpdatesMode.AUTO,
     val hasShownNativeUnverifiedDialog: Boolean = false,
     val hasCompletedOnboardingPermissions: Boolean = false,
+    val appLanguage: AppLanguage = AppLanguage.FOLLOW_SYSTEM,
+    val watermarkLanguage: WatermarkLanguage = WatermarkLanguage.FOLLOW_APP,
 )
 
 data class WatermarkRenderParams(
@@ -52,4 +123,5 @@ data class WatermarkRenderParams(
     val dateText: String,
     val locationText: String,
     val noteText: String = "",
+    val photographerLabel: String = ResolvedWatermarkLanguage.ZH_CN.photographerPrefix,
 )

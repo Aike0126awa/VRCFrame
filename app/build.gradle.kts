@@ -35,8 +35,8 @@ android {
         applicationId = "io.github.aike0126awa.vrcframe"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 3
+        versionName = "1.2.0-Pre"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -100,6 +100,7 @@ dependencies {
     implementation(libs.androidx.exifinterface)
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.androidx.work.runtime.ktx)
+    implementation(libs.androidx.window)
 
     implementation(libs.androidx.media3.transformer)
     implementation(libs.androidx.media3.effect)

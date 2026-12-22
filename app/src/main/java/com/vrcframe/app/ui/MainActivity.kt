@@ -1,5 +1,7 @@
 package com.vrcframe.app.ui
 
+import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -12,6 +14,10 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
@@ -22,6 +28,8 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -36,22 +44,31 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.window.layout.WindowInfoTracker
+import androidx.window.layout.WindowLayoutInfo
+import com.vrcframe.app.R
 import com.vrcframe.app.data.model.LiveUpdatesMode
+import com.vrcframe.app.data.prefs.AppLocaleManager
 import com.vrcframe.app.service.BatterySettingsHelper
 import com.vrcframe.app.service.CameraMonitorService
 import com.vrcframe.app.service.LiveUpdatesDevicePolicy
 import com.vrcframe.app.service.LiveUpdatesSupportTier
 import com.vrcframe.app.service.PermissionHelper
+import com.vrcframe.app.ui.layout.FoldableLayoutPolicy
+import com.vrcframe.app.ui.layout.NavigationLayoutMode
 import com.vrcframe.app.ui.picker.MediaStoreGalleryPicker
 import com.vrcframe.app.ui.preview.PreviewScreen
 import com.vrcframe.app.ui.preview.PreviewViewModel
@@ -68,6 +85,10 @@ class MainActivity : ComponentActivity() {
 
     private val openSettingsForPermissionsTrigger = MutableStateFlow(false)
 
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(AppLocaleManager.wrapBaseContext(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -77,6 +98,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             VrcFrameTheme {
                 VrcFrameMainApp(
+                    activity = this,
                     previewViewModel = previewViewModel,
                     settingsViewModel = settingsViewModel,
                     openSettingsTrigger = openSettingsForPermissionsTrigger,
@@ -161,11 +183,13 @@ private enum class OnboardingPermissionStep {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun VrcFrameMainApp(
+    activity: Activity,
     previewViewModel: PreviewViewModel,
     settingsViewModel: SettingsViewModel,
     openSettingsTrigger: MutableStateFlow<Boolean>,
 ) {
     val context = LocalContext.current
+    val density = LocalDensity.current.density
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     val previewState by previewViewModel.uiState.collectAsStateWithLifecycle()
@@ -173,6 +197,23 @@ private fun VrcFrameMainApp(
     val isSettingsLoaded by settingsViewModel.isSettingsLoaded.collectAsStateWithLifecycle()
     val isMonitorRunning by CameraMonitorService.isRunning.collectAsStateWithLifecycle()
     val shouldOpenSettings by openSettingsTrigger.collectAsStateWithLifecycle()
+
+    // Collect Jetpack WindowManager folding state across all horizontal foldables & tablets
+    val windowLayoutInfo by produceState<WindowLayoutInfo?>(initialValue = null, key1 = activity) {
+        runCatching {
+            WindowInfoTracker.getOrCreate(activity)
+                .windowLayoutInfo(activity)
+                .collect { value = it }
+        }
+    }
+    val foldSnapshot = remember(windowLayoutInfo, density) {
+        FoldableLayoutPolicy.extractSnapshot(windowLayoutInfo, density)
+    }
+
+    // Keep preview watermark prefix synced whenever language settings change
+    LaunchedEffect(settings.appLanguage, settings.watermarkLanguage) {
+        previewViewModel.refreshWatermarkLanguage(settings)
+    }
 
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var showInAppGalleryPicker by remember { mutableStateOf(false) }
@@ -263,8 +304,8 @@ private fun VrcFrameMainApp(
         if (!shouldPrompt) return
         scope.launch {
             val result = snackbarHostState.showSnackbar(
-                message = "请前往系统通知设置开启「实况窗 / 流体云实时活动」",
-                actionLabel = "去授权",
+                message = context.getString(R.string.snackbar_promoted_prompt),
+                actionLabel = context.getString(R.string.settings_grant_action),
                 duration = SnackbarDuration.Long,
             )
             if (result == SnackbarResult.ActionPerformed) {
@@ -363,7 +404,9 @@ private fun VrcFrameMainApp(
                 showInAppGalleryPicker = true
             } else {
                 scope.launch {
-                    snackbarHostState.showSnackbar("未授予相册权限，已降级为系统选图（可能无法读取 GPS 位置）")
+                    snackbarHostState.showSnackbar(
+                        context.getString(R.string.snackbar_picker_fallback)
+                    )
                 }
                 systemPhotoPickerLauncher.launch(
                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
@@ -429,25 +472,29 @@ private fun VrcFrameMainApp(
             onDismissRequest = { advanceAfterPromotedStep() },
             title = {
                 Text(
-                    if (supportsLiveUpdatesOnOplus) {
-                        "开启流体云与横幅通知（推荐）"
-                    } else {
-                        "开启横幅通知（推荐）"
-                    }
+                    stringResource(
+                        if (supportsLiveUpdatesOnOplus) {
+                            R.string.dialog_oplus_title_live
+                        } else {
+                            R.string.dialog_oplus_title_banner
+                        }
+                    )
                 )
             },
             text = {
                 Text(
-                    if (supportsLiveUpdatesOnOplus) {
-                        "前往系统通知设置，同时开启「流体云 / 实况通知」与「横幅通知」，即可在后台加框时正常弹出顶部进度胶囊与完成提示。"
-                    } else {
-                        "前往系统通知设置开启「横幅通知」，即可在后台加框时正常弹出顶部进度与完成提示。"
-                    }
+                    stringResource(
+                        if (supportsLiveUpdatesOnOplus) {
+                            R.string.dialog_oplus_body_live
+                        } else {
+                            R.string.dialog_oplus_body_banner
+                        }
+                    )
                 )
             },
             dismissButton = {
                 TextButton(onClick = { advanceAfterPromotedStep() }) {
-                    Text("暂不")
+                    Text(stringResource(R.string.dialog_not_now))
                 }
             },
             confirmButton = {
@@ -465,29 +512,28 @@ private fun VrcFrameMainApp(
                         }
                     },
                 ) {
-                    Text("去开启")
+                    Text(stringResource(R.string.dialog_open_settings))
                 }
             },
         )
     } else if (onboardingStep == OnboardingPermissionStep.SHOW_BANNER_DIALOG) {
         AlertDialog(
             onDismissRequest = { advanceAfterBannerStep() },
-            title = { Text("开启通知横幅显示（推荐）") },
+            title = { Text(stringResource(R.string.dialog_banner_title)) },
             text = {
                 Text(
-                    when {
-                        isHarmonyOrEmui ->
-                            "受鸿蒙 / EMUI 系统权限限制，无法直达横幅开关。点击「去开启」进入应用信息页后，点「通知管理」并开启「横幅通知」，即可在后台加框时弹出顶部进度与完成提示。"
-                        usesAppSettingsForBanner ->
-                            "国产系统默认可能会关闭应用横幅通知。前往通知管理开启「横幅通知」，可确保后台加框进度与完成提示在屏幕顶部正常弹出。"
-                        else ->
-                            "前往通知渠道设置开启「横幅通知」，可确保后台加框进度与完成提示在屏幕顶部正常弹出。"
-                    }
+                    stringResource(
+                        when {
+                            isHarmonyOrEmui -> R.string.dialog_banner_body_harmony
+                            usesAppSettingsForBanner -> R.string.dialog_banner_body_oem
+                            else -> R.string.dialog_banner_body_aosp
+                        }
+                    )
                 )
             },
             dismissButton = {
                 TextButton(onClick = { advanceAfterBannerStep() }) {
-                    Text("暂不")
+                    Text(stringResource(R.string.dialog_not_now))
                 }
             },
             confirmButton = {
@@ -505,22 +551,18 @@ private fun VrcFrameMainApp(
                         }
                     },
                 ) {
-                    Text("去开启")
+                    Text(stringResource(R.string.dialog_open_settings))
                 }
             },
         )
     } else if (onboardingStep == OnboardingPermissionStep.SHOW_PROMOTED_DIALOG) {
         AlertDialog(
             onDismissRequest = { advanceAfterPromotedStep() },
-            title = { Text("开启实况窗 / 流体云权限") },
-            text = {
-                Text(
-                    "需要前往系统通知设置中开启「实况窗 / 流体云实时活动」，以便在后台加框时显示灵动胶囊进度；未开启将自动降级为经典静音通知。"
-                )
-            },
+            title = { Text(stringResource(R.string.dialog_promoted_title)) },
+            text = { Text(stringResource(R.string.dialog_promoted_body)) },
             dismissButton = {
                 TextButton(onClick = { advanceAfterPromotedStep() }) {
-                    Text("暂不")
+                    Text(stringResource(R.string.dialog_not_now))
                 }
             },
             confirmButton = {
@@ -538,22 +580,18 @@ private fun VrcFrameMainApp(
                         }
                     },
                 ) {
-                    Text("去开启")
+                    Text(stringResource(R.string.dialog_open_settings))
                 }
             },
         )
     } else if (onboardingStep == OnboardingPermissionStep.SHOW_OVERLAY_DIALOG) {
         AlertDialog(
             onDismissRequest = { finishOnboarding() },
-            title = { Text("开启悬浮窗权限（可选）") },
-            text = {
-                Text(
-                    "授予悬浮窗权限后，开启后台自动监听时会在屏幕边缘显示极小状态浮标，可防止 ColorOS 等系统墓碑冻结后台进程。"
-                )
-            },
+            title = { Text(stringResource(R.string.dialog_overlay_title)) },
+            text = { Text(stringResource(R.string.dialog_overlay_body)) },
             dismissButton = {
                 TextButton(onClick = { finishOnboarding() }) {
-                    Text("暂不")
+                    Text(stringResource(R.string.dialog_not_now))
                 }
             },
             confirmButton = {
@@ -573,7 +611,7 @@ private fun VrcFrameMainApp(
                         }
                     },
                 ) {
-                    Text("去开启")
+                    Text(stringResource(R.string.dialog_open_settings))
                 }
             },
         )
@@ -588,17 +626,13 @@ private fun VrcFrameMainApp(
     if (showNativeUnverifiedDialog) {
         AlertDialog(
             onDismissRequest = { settingsViewModel.markNativeUnverifiedDialogShown() },
-            title = { Text("关于实况窗（Live Updates）") },
-            text = {
-                Text(
-                    "当前系统原生支持，但未经实测，所以 Live Updates 默认关闭，您可以强制开启，若测试无法使用请提交 Issue，若可以使用也请提交 Issue 告知我们！"
-                )
-            },
+            title = { Text(stringResource(R.string.dialog_native_unverified_title)) },
+            text = { Text(stringResource(R.string.dialog_native_unverified_body)) },
             dismissButton = {
                 TextButton(
                     onClick = { settingsViewModel.markNativeUnverifiedDialogShown() },
                 ) {
-                    Text("知道了")
+                    Text(stringResource(R.string.dialog_got_it))
                 }
             },
             confirmButton = {
@@ -609,128 +643,185 @@ private fun VrcFrameMainApp(
                         highlightLiveUpdatesCard = true
                     },
                 ) {
-                    Text("跳转到设置项")
+                    Text(stringResource(R.string.dialog_go_to_settings))
                 }
             },
         )
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text(if (selectedTab == 0) "VRCFrame" else "设置")
-                },
-            )
-        },
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        bottomBar = {
-            NavigationBar {
-                NavigationBarItem(
-                    selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
-                    icon = { Icon(Icons.Default.Edit, contentDescription = null) },
-                    label = { Text("加框") },
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val layoutDecision = FoldableLayoutPolicy.resolve(
+            windowWidthDp = maxWidth.value,
+            windowHeightDp = maxHeight.value,
+            foldFeature = foldSnapshot,
+        )
+        val useRail = layoutDecision.navigationMode == NavigationLayoutMode.NAVIGATION_RAIL
+
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = {
+                        Text(
+                            if (selectedTab == 0) {
+                                stringResource(R.string.app_name)
+                            } else {
+                                stringResource(R.string.nav_settings)
+                            }
+                        )
+                    },
                 )
-                NavigationBarItem(
-                    selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
-                    icon = { Icon(Icons.Default.Settings, contentDescription = null) },
-                    label = { Text("设置") },
-                )
-            }
-        },
-    ) { innerPadding ->
-        if (selectedTab == 0) {
-            PreviewScreen(
-                uiState = previewState,
-                hasMediaLocationPermission = permissionStatus.hasMediaLocation,
-                onRequestPermissions = { permissionLauncher.launch(requiredPermissions) },
-                onPickPhotos = {
-                    if (permissionStatus.hasMediaRead) {
-                        showInAppGalleryPicker = true
-                    } else {
-                        pendingOpenPickerAfterGrant = true
-                        permissionLauncher.launch(requiredPermissions)
+            },
+            snackbarHost = { SnackbarHost(snackbarHostState) },
+            bottomBar = {
+                if (!useRail) {
+                    NavigationBar {
+                        NavigationBarItem(
+                            selected = selectedTab == 0,
+                            onClick = { selectedTab = 0 },
+                            icon = { Icon(Icons.Default.Edit, contentDescription = null) },
+                            label = { Text(stringResource(R.string.nav_frame)) },
+                        )
+                        NavigationBarItem(
+                            selected = selectedTab == 1,
+                            onClick = { selectedTab = 1 },
+                            icon = { Icon(Icons.Default.Settings, contentDescription = null) },
+                            label = { Text(stringResource(R.string.nav_settings)) },
+                        )
                     }
-                },
-                onSelectIndex = previewViewModel::selectIndex,
-                onAuthorChange = previewViewModel::updateAuthorName,
-                onDateChange = previewViewModel::updateDateText,
-                onLocationChange = previewViewModel::updateLocationText,
-                onNoteChange = previewViewModel::updateNoteText,
-                onPreserveLivePhotoChange = previewViewModel::updatePreserveLivePhoto,
-                onExportCurrent = previewViewModel::exportCurrentPhoto,
-                onExportAll = previewViewModel::exportAllPhotos,
-                modifier = Modifier.padding(innerPadding),
-            )
-        } else {
-            val isColorOs = remember { BatterySettingsHelper.isColorOsDevice(context) }
-            SettingsScreen(
-                settings = settings,
-                permissionStatus = permissionStatus,
-                isMonitorServiceRunning = isMonitorRunning,
-                liveUpdatesTier = liveUpdatesTier,
-                canPostPromotedNotifications = canPostPromotedNotifications,
-                highlightLiveUpdatesCard = highlightLiveUpdatesCard,
-                onHighlightLiveUpdatesConsumed = { highlightLiveUpdatesCard = false },
-                hasOverlayPermission = hasOverlayPermission,
-                isColorOsDevice = isColorOs,
-                onToggleAutoMonitor = { enabled ->
-                    if (enabled) {
-                        if (PermissionHelper.hasAutoMonitorPermissions(context)) {
-                            CameraMonitorService.start(context)
-                            maybePromptPromotedNotificationPermission(settings.liveUpdatesMode)
-                        } else {
-                            pendingStartMonitorAfterGrant = true
-                            permissionLauncher.launch(requiredPermissions)
-                        }
-                    } else {
-                        CameraMonitorService.stop(context)
-                    }
-                },
-                onToggleOverlayBubble = { enabled ->
-                    settingsViewModel.setOverlayBubbleEnabled(enabled)
-                    CameraMonitorService.refreshOverlayVisibility()
-                },
-                onOpenOverlayPermissionSettings = {
-                    val intent = Intent(
-                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                        Uri.parse("package:${context.packageName}"),
-                    ).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
-                    runCatching { context.startActivity(intent) }
-                },
-                onRequestPermissions = {
-                    pendingPromptPromotedAfterGrant = true
-                    permissionLauncher.launch(requiredPermissions)
-                },
-                onLiveUpdatesModeChange = { mode ->
-                    settingsViewModel.setLiveUpdatesMode(mode)
-                    if (mode == LiveUpdatesMode.FORCE_ENABLE) {
-                        if (!permissionStatus.hasNotifications) {
+                }
+            },
+        ) { innerPadding ->
+            val contentArea: @Composable (Modifier) -> Unit = { contentModifier ->
+                if (selectedTab == 0) {
+                    PreviewScreen(
+                        uiState = previewState,
+                        hasMediaLocationPermission = permissionStatus.hasMediaLocation,
+                        layoutDecision = layoutDecision,
+                        onRequestPermissions = { permissionLauncher.launch(requiredPermissions) },
+                        onPickPhotos = {
+                            if (permissionStatus.hasMediaRead) {
+                                showInAppGalleryPicker = true
+                            } else {
+                                pendingOpenPickerAfterGrant = true
+                                permissionLauncher.launch(requiredPermissions)
+                            }
+                        },
+                        onSelectIndex = previewViewModel::selectIndex,
+                        onAuthorChange = previewViewModel::updateAuthorName,
+                        onDateChange = previewViewModel::updateDateText,
+                        onLocationChange = previewViewModel::updateLocationText,
+                        onNoteChange = previewViewModel::updateNoteText,
+                        onPreserveLivePhotoChange = previewViewModel::updatePreserveLivePhoto,
+                        onExportCurrent = previewViewModel::exportCurrentPhoto,
+                        onExportAll = previewViewModel::exportAllPhotos,
+                        modifier = contentModifier,
+                    )
+                } else {
+                    val isColorOs = remember { BatterySettingsHelper.isColorOsDevice(context) }
+                    SettingsScreen(
+                        settings = settings,
+                        permissionStatus = permissionStatus,
+                        isMonitorServiceRunning = isMonitorRunning,
+                        liveUpdatesTier = liveUpdatesTier,
+                        canPostPromotedNotifications = canPostPromotedNotifications,
+                        highlightLiveUpdatesCard = highlightLiveUpdatesCard,
+                        onHighlightLiveUpdatesConsumed = { highlightLiveUpdatesCard = false },
+                        hasOverlayPermission = hasOverlayPermission,
+                        isColorOsDevice = isColorOs,
+                        onToggleAutoMonitor = { enabled ->
+                            if (enabled) {
+                                if (PermissionHelper.hasAutoMonitorPermissions(context)) {
+                                    CameraMonitorService.start(context)
+                                    maybePromptPromotedNotificationPermission(settings.liveUpdatesMode)
+                                } else {
+                                    pendingStartMonitorAfterGrant = true
+                                    permissionLauncher.launch(requiredPermissions)
+                                }
+                            } else {
+                                CameraMonitorService.stop(context)
+                            }
+                        },
+                        onToggleOverlayBubble = { enabled ->
+                            settingsViewModel.setOverlayBubbleEnabled(enabled)
+                            CameraMonitorService.refreshOverlayVisibility()
+                        },
+                        onOpenOverlayPermissionSettings = {
+                            val intent = PermissionHelper.buildOverlayPermissionIntent(
+                                context = context,
+                                addNewTaskFlag = true,
+                            )
+                            runCatching { context.startActivity(intent) }
+                        },
+                        onRequestPermissions = {
                             pendingPromptPromotedAfterGrant = true
                             permissionLauncher.launch(requiredPermissions)
-                        } else {
-                            maybePromptPromotedNotificationPermission(mode)
-                        }
+                        },
+                        onLiveUpdatesModeChange = { mode ->
+                            settingsViewModel.setLiveUpdatesMode(mode)
+                            if (mode == LiveUpdatesMode.FORCE_ENABLE) {
+                                if (!permissionStatus.hasNotifications) {
+                                    pendingPromptPromotedAfterGrant = true
+                                    permissionLauncher.launch(requiredPermissions)
+                                } else {
+                                    maybePromptPromotedNotificationPermission(mode)
+                                }
+                            }
+                        },
+                        onOpenPromotedNotificationSettings = {
+                            PermissionHelper.openPromotedNotificationSettings(context)
+                        },
+                        onOpenBannerNotificationSettings = {
+                            PermissionHelper.openProgressChannelNotificationSettings(context)
+                        },
+                        onOpenBatterySettings = {
+                            BatterySettingsHelper.openBatteryKeepAliveSettings(context)
+                        },
+                        onAppLanguageChange = { lang ->
+                            settingsViewModel.setAppLanguage(lang)
+                            AppLocaleManager.applyLanguage(context, lang, activity)
+                        },
+                        onWatermarkLanguageChange = { wmLang ->
+                            settingsViewModel.setWatermarkLanguage(wmLang)
+                        },
+                        onAuthorNameChange = settingsViewModel::setAuthorName,
+                        onDateFormatChange = settingsViewModel::setDateFormat,
+                        onLocationGranularityChange = settingsViewModel::setLocationGranularity,
+                        onFallbackLocationChange = settingsViewModel::setFallbackLocation,
+                        onJpegQualityChange = settingsViewModel::setJpegQuality,
+                        onPreserveLivePhotoChange = settingsViewModel::setPreserveLivePhoto,
+                        onAllowOnlineGeocodingChange = settingsViewModel::setAllowOnlineGeocoding,
+                        modifier = contentModifier,
+                    )
+                }
+            }
+
+            if (useRail) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding),
+                ) {
+                    NavigationRail {
+                        NavigationRailItem(
+                            selected = selectedTab == 0,
+                            onClick = { selectedTab = 0 },
+                            icon = { Icon(Icons.Default.Edit, contentDescription = null) },
+                            label = { Text(stringResource(R.string.nav_frame)) },
+                        )
+                        NavigationRailItem(
+                            selected = selectedTab == 1,
+                            onClick = { selectedTab = 1 },
+                            icon = { Icon(Icons.Default.Settings, contentDescription = null) },
+                            label = { Text(stringResource(R.string.nav_settings)) },
+                        )
                     }
-                },
-                onOpenPromotedNotificationSettings = {
-                    PermissionHelper.openPromotedNotificationSettings(context)
-                },
-                onOpenBannerNotificationSettings = {
-                    PermissionHelper.openProgressChannelNotificationSettings(context)
-                },
-                onOpenBatterySettings = { BatterySettingsHelper.openBatteryKeepAliveSettings(context) },
-                onAuthorNameChange = settingsViewModel::setAuthorName,
-                onDateFormatChange = settingsViewModel::setDateFormat,
-                onLocationGranularityChange = settingsViewModel::setLocationGranularity,
-                onFallbackLocationChange = settingsViewModel::setFallbackLocation,
-                onJpegQualityChange = settingsViewModel::setJpegQuality,
-                onPreserveLivePhotoChange = settingsViewModel::setPreserveLivePhoto,
-                onAllowOnlineGeocodingChange = settingsViewModel::setAllowOnlineGeocoding,
-                modifier = Modifier.padding(innerPadding),
-            )
+                    Box(modifier = Modifier.weight(1f)) {
+                        contentArea(Modifier.fillMaxSize())
+                    }
+                }
+            } else {
+                contentArea(Modifier.padding(innerPadding))
+            }
         }
     }
 }

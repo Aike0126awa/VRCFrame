@@ -8,9 +8,11 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.vrcframe.app.data.model.AppLanguage
 import com.vrcframe.app.data.model.DateFormatStyle
 import com.vrcframe.app.data.model.LiveUpdatesMode
 import com.vrcframe.app.data.model.LocationGranularity
+import com.vrcframe.app.data.model.WatermarkLanguage
 import com.vrcframe.app.data.model.WatermarkSettings
 import com.vrcframe.app.service.AutoWatermarkProgressNotifier
 import kotlinx.coroutines.flow.Flow
@@ -38,6 +40,8 @@ class SettingsRepository(private val context: Context) {
             booleanPreferencesKey("has_shown_native_unverified_dialog")
         val HAS_COMPLETED_ONBOARDING_PERMISSIONS =
             booleanPreferencesKey("has_completed_onboarding_permissions")
+        val APP_LANGUAGE = stringPreferencesKey("app_language")
+        val WATERMARK_LANGUAGE = stringPreferencesKey("watermark_language")
         val PROCESSED_MEDIA_IDS = stringPreferencesKey("processed_media_ids")
     }
 
@@ -57,6 +61,8 @@ class SettingsRepository(private val context: Context) {
                 prefs[Keys.HAS_SHOWN_NATIVE_UNVERIFIED_DIALOG] ?: false,
             hasCompletedOnboardingPermissions =
                 prefs[Keys.HAS_COMPLETED_ONBOARDING_PERMISSIONS] ?: false,
+            appLanguage = AppLanguage.fromName(prefs[Keys.APP_LANGUAGE]),
+            watermarkLanguage = WatermarkLanguage.fromName(prefs[Keys.WATERMARK_LANGUAGE]),
         )
     }
 
@@ -109,6 +115,14 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun markOnboardingPermissionsCompleted() {
         context.settingsDataStore.edit { it[Keys.HAS_COMPLETED_ONBOARDING_PERMISSIONS] = true }
+    }
+
+    suspend fun updateAppLanguage(language: AppLanguage) {
+        context.settingsDataStore.edit { it[Keys.APP_LANGUAGE] = language.name }
+    }
+
+    suspend fun updateWatermarkLanguage(language: WatermarkLanguage) {
+        context.settingsDataStore.edit { it[Keys.WATERMARK_LANGUAGE] = language.name }
     }
 
     suspend fun isMediaIdProcessed(mediaId: Long): Boolean {
