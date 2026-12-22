@@ -2,6 +2,19 @@
 
 <h1 style="font-size: 2.8em;">VRCFrame</h1>
 
+<p>
+  <a href="https://github.com/Aike0126awa/VRCFrame/releases#release-v1.1.0">
+    <img src="https://img.shields.io/github/v/release/Aike0126awa/VRCFrame?style=flat-square&label=Latest&color=007ec6" alt="Latest Release" />
+  </a>
+  <a href="https://github.com/Aike0126awa/VRCFrame/releases/tag/v1.2.1-Pre">
+    <img src="https://img.shields.io/github/v/release/Aike0126awa/VRCFrame?include_prereleases&style=flat-square&label=Pre-Release&color=8a2be2" alt="Pre-Release" />
+  </a>
+  <img src="https://img.shields.io/badge/Android-8.0%2B%20(API%2026--36)-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android 8.0+" />
+  <a href="LICENSE">
+    <img src="https://img.shields.io/github/license/Aike0126awa/VRCFrame?style=flat-square&label=License&color=007ec6" alt="License GPL-3.0" />
+  </a>
+</p>
+
 一款免 Root 的 Android 原生伴生水印应用，用于为手机拍摄的**静态照片**与**实况照片（O Live Photo / Motion Photo）**添加 1:1 复刻 VRChat Prints 风格的拍立得纯白相框水印。
 
 ![VRCFrame Banner](docs/banner.png)
