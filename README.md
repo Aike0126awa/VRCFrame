@@ -122,3 +122,7 @@ VRCFrame 的所有图片渲染、EXIF/XMP 解析与实况视频合成均**完全
 - 本项目为独立开源社区工具，与 **VRChat Inc.** 无任何隶属、合作或官方授权关系。
 - 本项目源代码基于 **GNU General Public License v3.0（GPL-3.0）** 协议开源，详见 [LICENSE](LICENSE)。
 - `README.md` 顶部头图（`docs/banner.png`）中的角色素材版权归原版权方所有，**不适用**本仓库的 GPL-3.0 开源协议，仅作非商业展示用途；如有侵权，请通过 Issue 联系删除。
+- **地理数据来源署名**：
+  - 全球国界与行政区轮廓数据来源于 [Natural Earth](https://www.naturalearthdata.com/)（Public Domain）；
+  - 全球城市与区县三语离线地名库基于 [GeoNames](https://www.geonames.org/)（CC BY 4.0）构建；
+  - 可选联网高精度逆地理反查基于 [OpenStreetMap Nominatim](https://nominatim.openstreetmap.org/)（© OpenStreetMap contributors, ODbL）。

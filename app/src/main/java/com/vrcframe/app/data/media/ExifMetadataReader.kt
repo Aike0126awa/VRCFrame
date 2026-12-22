@@ -9,11 +9,15 @@ import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.util.Log
 import androidx.exifinterface.media.ExifInterface
+import com.vrcframe.app.BuildConfig
 import com.vrcframe.app.data.model.DateFormatStyle
 import com.vrcframe.app.data.model.LocationGranularity
 import com.vrcframe.app.data.model.LocationResolveStatus
 import com.vrcframe.app.data.model.PhotoMetadata
 import com.vrcframe.app.data.model.ResolvedWatermarkLanguage
+import com.vrcframe.app.engine.livephoto.JpegSegmentParser
+import com.vrcframe.app.engine.livephoto.LivePhotoProcessor
+import com.vrcframe.app.engine.livephoto.LivePhotoXmpCodec
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -32,6 +36,14 @@ object ExifMetadataReader {
     private const val TAG = "VRCFrameGeo"
     private const val GEOCODER_TIMEOUT_MS = 4500L
     private const val ONLINE_GEOCODER_TIMEOUT_MS = 5000
+    private const val NOMINATIM_MIN_INTERVAL_MS = 1000L
+    private val ISO6709_REGEX = Regex("([+-]\\d+(?:\\.\\d+)?)([+-]\\d+(?:\\.\\d+)?)(?:[+-]\\d+(?:\\.\\d+)?)?/?")
+    private val XYZ_ATOM_MAGIC = byteArrayOf(0xA9.toByte(), 'x'.code.toByte(), 'y'.code.toByte(), 'z'.code.toByte())
+
+    private val nominatimLock = Any()
+    @Volatile
+    private var lastNominatimRequestMs = 0L
+    private val onlineGeoCache = LinkedHashMap<String, String>(64, 0.75f, true)
 
     /**
      * Opens an InputStream that attempts to retain original GPS EXIF via
@@ -82,12 +94,24 @@ object ExifMetadataReader {
                         ?: exif.getAttribute(ExifInterface.TAG_DATETIME)
                 )
                 val latLong = exif.latLong
-                if (latLong != null && latLong.size == 2 &&
-                    (latLong[0] != 0.0 || latLong[1] != 0.0)
-                ) {
+                if (latLong != null && latLong.size == 2 && isValidCoordinates(latLong[0], latLong[1])) {
                     lat = latLong[0]
                     lng = latLong[1]
                 }
+            }
+        }
+
+        // Fallback for Live Photos whose JPEG EXIF GPS was zeroed/stripped: read MP4 moov/udta/©xyz
+        if (lat == null || lng == null) {
+            val mp4Coords = runCatching {
+                openOriginalInputStream(context, uri)?.use { stream ->
+                    extractMp4GpsFromBytes(stream.readBytes())
+                }
+            }.getOrNull()
+            if (mp4Coords != null) {
+                lat = mp4Coords.first
+                lng = mp4Coords.second
+                Log.d(TAG, "Recovered GPS from embedded Live Photo MP4 ©xyz: ($lat, $lng)")
             }
         }
 
@@ -103,7 +127,7 @@ object ExifMetadataReader {
                 geocoded = reverseGeocodeOnline(lat, lng, granularity, resolvedLanguage)
             }
             if (geocoded.isBlank()) {
-                geocoded = OfflineGeoIndex.lookup(context, lat, lng, resolvedLanguage)
+                geocoded = OfflineGeoIndex.lookup(context, lat, lng, granularity, resolvedLanguage)
                 if (geocoded.isNotBlank()) {
                     Log.d(TAG, "Resolved ($lat, $lng) via OfflineGeoIndex -> $geocoded")
                 }
@@ -130,6 +154,81 @@ object ExifMetadataReader {
             locationStatus = locationStatus,
             displayName = displayName,
         )
+    }
+
+    /**
+     * Validates GPS coordinates, rejecting NaN, infinity, out-of-range values, and zeroed-out (0, 0).
+     */
+    internal fun isValidCoordinates(latitude: Double, longitude: Double): Boolean {
+        if (!latitude.isFinite() || !longitude.isFinite()) return false
+        if (latitude !in -90.0..90.0 || longitude !in -180.0..180.0) return false
+        if (latitude == 0.0 && longitude == 0.0) return false
+        return true
+    }
+
+    /**
+     * Parses an ISO-6709 coordinate string (e.g. `+22.2304+113.5473/`, `+22.2304+113.5473+012.500/`,
+     * `-33.8688+151.2093/`, `+40.7128-074.0060/`).
+     */
+    internal fun parseIso6709(raw: String?): Pair<Double, Double>? {
+        if (raw.isNullOrBlank()) return null
+        val match = ISO6709_REGEX.find(raw.trim()) ?: return null
+        val lat = match.groupValues[1].toDoubleOrNull() ?: return null
+        val lon = match.groupValues[2].toDoubleOrNull() ?: return null
+        return if (isValidCoordinates(lat, lon)) lat to lon else null
+    }
+
+    /**
+     * Locates an embedded Live Photo MP4 inside [bytes] using [JpegSegmentParser] and scans for
+     * ISO-6709 coordinates inside `moov/udta/©xyz` (or `moov/udta/meta/©xyz`).
+     */
+    internal fun extractMp4GpsFromBytes(bytes: ByteArray): Pair<Double, Double>? {
+        val parsed = JpegSegmentParser.parse(bytes) ?: return null
+        val mp4Start = parsed.mp4StartOffset ?: return null
+        val xmpInfo = LivePhotoXmpCodec.parseXmp(parsed.standardXmpXml)
+        val mp4End = LivePhotoProcessor.resolveCleanMp4End(
+            totalBytes = bytes.size,
+            mp4Start = mp4Start,
+            mp4BoxEndOffset = parsed.mp4BoxEndOffset,
+            xmpInfo = xmpInfo,
+        )
+        if (mp4End <= mp4Start + 32) return null
+        return extractXyzAtomFromSlice(bytes, mp4Start, mp4End)
+    }
+
+    internal fun extractXyzAtomFromSlice(
+        bytes: ByteArray,
+        start: Int,
+        end: Int,
+    ): Pair<Double, Double>? {
+        val safeEnd = end.coerceAtMost(bytes.size)
+        var i = start.coerceAtLeast(0)
+        val limit = safeEnd - 8
+        while (i <= limit) {
+            if (bytes[i] == XYZ_ATOM_MAGIC[0] &&
+                bytes[i + 1] == XYZ_ATOM_MAGIC[1] &&
+                bytes[i + 2] == XYZ_ATOM_MAGIC[2] &&
+                bytes[i + 3] == XYZ_ATOM_MAGIC[3]
+            ) {
+                // QuickTime ©xyz payload: [2-byte strLen][2-byte langCode][UTF-8 ISO-6709 string]
+                val payloadStart = i + 4
+                val strLen = if (payloadStart + 4 <= safeEnd) {
+                    ((bytes[payloadStart].toInt() and 0xFF) shl 8) or
+                        (bytes[payloadStart + 1].toInt() and 0xFF)
+                } else {
+                    0
+                }
+                val candidate = if (strLen in 8..64 && payloadStart + 4 + strLen <= safeEnd) {
+                    String(bytes, payloadStart + 4, strLen, Charsets.UTF_8)
+                } else {
+                    val scanLen = (safeEnd - payloadStart).coerceAtMost(64)
+                    String(bytes, payloadStart, scanLen, Charsets.ISO_8859_1)
+                }
+                parseIso6709(candidate)?.let { return it }
+            }
+            i++
+        }
+        return null
     }
 
     fun formatDate(epochMillis: Long, style: DateFormatStyle): String {
@@ -255,9 +354,10 @@ object ExifMetadataReader {
     }
 
     /**
-     * Optional privacy-conscious online reverse geocoding fallback (BigDataCloud free client API,
-     * no API key required, 5s timeout). Only called when the user explicitly opts in via Settings
-     * and Android's built-in Geocoder fails or returns empty.
+     * Optional privacy-conscious online reverse geocoding fallback (only called when user explicitly
+     * opts in via Settings and Android's built-in Geocoder fails or returns empty):
+     * 1. OSM Nominatim (full CITY / CITY_DISTRICT / DETAILED street & POI support, >= 1s throttle, cached)
+     * 2. BigDataCloud free client API fallback
      */
     private suspend fun reverseGeocodeOnline(
         latitude: Double,
@@ -265,6 +365,130 @@ object ExifMetadataReader {
         granularity: LocationGranularity,
         resolvedLanguage: ResolvedWatermarkLanguage,
     ): String = withContext(Dispatchers.IO) {
+        val cacheKey = String.format(
+            Locale.US,
+            "%.4f,%.4f,%s,%s",
+            latitude,
+            longitude,
+            granularity.name,
+            resolvedLanguage.name,
+        )
+        synchronized(onlineGeoCache) {
+            onlineGeoCache[cacheKey]?.let { return@withContext it }
+        }
+
+        var result = reverseGeocodeNominatim(latitude, longitude, granularity, resolvedLanguage)
+        if (result.isBlank()) {
+            result = reverseGeocodeBigDataCloud(latitude, longitude, granularity, resolvedLanguage)
+        }
+        if (result.isNotBlank()) {
+            synchronized(onlineGeoCache) {
+                if (onlineGeoCache.size >= 64) {
+                    val firstKey = onlineGeoCache.keys.firstOrNull()
+                    if (firstKey != null) onlineGeoCache.remove(firstKey)
+                }
+                onlineGeoCache[cacheKey] = result
+            }
+        }
+        result
+    }
+
+    private fun reverseGeocodeNominatim(
+        latitude: Double,
+        longitude: Double,
+        granularity: LocationGranularity,
+        resolvedLanguage: ResolvedWatermarkLanguage,
+    ): String {
+        // Respect Nominatim >= 1s request throttle
+        synchronized(nominatimLock) {
+            val elapsed = System.currentTimeMillis() - lastNominatimRequestMs
+            if (elapsed in 0 until NOMINATIM_MIN_INTERVAL_MS) {
+                runCatching { Thread.sleep(NOMINATIM_MIN_INTERVAL_MS - elapsed) }
+            }
+            lastNominatimRequestMs = System.currentTimeMillis()
+        }
+
+        val acceptLanguage = when (resolvedLanguage) {
+            ResolvedWatermarkLanguage.ZH_CN -> "zh-CN,zh;q=0.9,en;q=0.5"
+            ResolvedWatermarkLanguage.ZH_TW -> "zh-TW,zh-Hant;q=0.9,en;q=0.5"
+            ResolvedWatermarkLanguage.EN -> "en-US,en;q=0.9"
+        }
+        val urlStr = String.format(
+            Locale.US,
+            "https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=%.6f&lon=%.6f&zoom=18&addressdetails=1",
+            latitude,
+            longitude,
+        )
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = ONLINE_GEOCODER_TIMEOUT_MS
+                readTimeout = ONLINE_GEOCODER_TIMEOUT_MS
+                setRequestProperty(
+                    "User-Agent",
+                    "VRCFrame/${BuildConfig.VERSION_NAME} (https://github.com/Aike0126awa/VRCFrame)",
+                )
+                setRequestProperty("Accept-Language", acceptLanguage)
+                setRequestProperty("Accept", "application/json")
+            }
+            if (conn.responseCode != HttpURLConnection.HTTP_OK) return ""
+            val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            parseNominatimResponse(body, granularity, resolvedLanguage)
+        } catch (t: Throwable) {
+            Log.w(TAG, "Nominatim reverse geocode failed: ${t.message}")
+            ""
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    internal fun parseNominatimResponse(
+        jsonText: String,
+        granularity: LocationGranularity,
+        resolvedLanguage: ResolvedWatermarkLanguage = ResolvedWatermarkLanguage.ZH_CN,
+    ): String {
+        val json = runCatching { JSONObject(jsonText) }.getOrNull() ?: return ""
+        val addr = json.optJSONObject("address") ?: return ""
+
+        val primaryCity = listOf("city", "municipality", "town", "county", "state")
+            .firstNotNullOfOrNull { key -> addr.optString(key, "").trim().takeIf { it.isNotEmpty() } }
+            .orEmpty()
+        val district = listOf("city_district", "district", "borough", "suburb", "quarter", "neighbourhood")
+            .firstNotNullOfOrNull { key ->
+                addr.optString(key, "").trim().takeIf {
+                    it.isNotEmpty() && !it.equals(primaryCity, ignoreCase = true)
+                }
+            }.orEmpty()
+        val road = addr.optString("road", "").trim().ifBlank { addr.optString("pedestrian", "").trim() }
+        val house = addr.optString("house_number", "").trim()
+        val poi = json.optString("name", "").trim().takeIf {
+            it.isNotEmpty() &&
+                !it.equals(primaryCity, ignoreCase = true) &&
+                !it.equals(district, ignoreCase = true)
+        }.orEmpty()
+        val detail = when {
+            poi.isNotEmpty() -> poi
+            road.isNotEmpty() && house.isNotEmpty() -> "$road $house"
+            road.isNotEmpty() -> road
+            else -> ""
+        }
+
+        return formatLocationParts(
+            primaryCity = primaryCity,
+            district = district,
+            detail = detail,
+            granularity = granularity,
+            resolvedLanguage = resolvedLanguage,
+        )
+    }
+
+    private fun reverseGeocodeBigDataCloud(
+        latitude: Double,
+        longitude: Double,
+        granularity: LocationGranularity,
+        resolvedLanguage: ResolvedWatermarkLanguage,
+    ): String {
         val urlStr = String.format(
             Locale.US,
             "https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=%.6f&longitude=%.6f&localityLanguage=%s",
@@ -273,14 +497,14 @@ object ExifMetadataReader {
             resolvedLanguage.bigDataCloudLang,
         )
         var conn: HttpURLConnection? = null
-        try {
+        return try {
             conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 connectTimeout = ONLINE_GEOCODER_TIMEOUT_MS
                 readTimeout = ONLINE_GEOCODER_TIMEOUT_MS
                 setRequestProperty("Accept", "application/json")
             }
-            if (conn.responseCode != HttpURLConnection.HTTP_OK) return@withContext ""
+            if (conn.responseCode != HttpURLConnection.HTTP_OK) return ""
             val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
             parseBigDataCloudResponse(body, granularity)
         } catch (_: Throwable) {
@@ -342,21 +566,44 @@ object ExifMetadataReader {
         district: String,
         detail: String,
         granularity: LocationGranularity,
+        resolvedLanguage: ResolvedWatermarkLanguage = ResolvedWatermarkLanguage.ZH_CN,
     ): String {
+        val sep = if (resolvedLanguage == ResolvedWatermarkLanguage.EN) ", " else " · "
+        val effectiveDistrict = if (
+            resolvedLanguage != ResolvedWatermarkLanguage.EN &&
+            OfflineGeoIndex.containsCjk(primaryCity) &&
+            district.isNotBlank() &&
+            !OfflineGeoIndex.containsCjk(district)
+        ) {
+            ""
+        } else {
+            district
+        }
         return when (granularity) {
             LocationGranularity.CITY -> primaryCity
             LocationGranularity.CITY_DISTRICT -> {
                 val parts = LinkedHashSet<String>()
-                if (primaryCity.isNotBlank()) parts.add(primaryCity)
-                if (district.isNotBlank() && district != primaryCity) parts.add(district)
-                parts.joinToString(" · ")
+                if (resolvedLanguage == ResolvedWatermarkLanguage.EN) {
+                    if (effectiveDistrict.isNotBlank() && !effectiveDistrict.equals(primaryCity, ignoreCase = true)) parts.add(effectiveDistrict)
+                    if (primaryCity.isNotBlank()) parts.add(primaryCity)
+                } else {
+                    if (primaryCity.isNotBlank()) parts.add(primaryCity)
+                    if (effectiveDistrict.isNotBlank() && !effectiveDistrict.equals(primaryCity, ignoreCase = true)) parts.add(effectiveDistrict)
+                }
+                parts.joinToString(sep)
             }
             LocationGranularity.DETAILED -> {
                 val parts = LinkedHashSet<String>()
-                if (primaryCity.isNotBlank()) parts.add(primaryCity)
-                if (district.isNotBlank() && district != primaryCity) parts.add(district)
-                if (detail.isNotBlank() && detail != primaryCity && detail != district) parts.add(detail)
-                parts.joinToString(" · ")
+                if (resolvedLanguage == ResolvedWatermarkLanguage.EN) {
+                    if (detail.isNotBlank() && !detail.equals(primaryCity, ignoreCase = true) && !detail.equals(effectiveDistrict, ignoreCase = true)) parts.add(detail)
+                    if (effectiveDistrict.isNotBlank() && !effectiveDistrict.equals(primaryCity, ignoreCase = true)) parts.add(effectiveDistrict)
+                    if (primaryCity.isNotBlank()) parts.add(primaryCity)
+                } else {
+                    if (primaryCity.isNotBlank()) parts.add(primaryCity)
+                    if (effectiveDistrict.isNotBlank() && !effectiveDistrict.equals(primaryCity, ignoreCase = true)) parts.add(effectiveDistrict)
+                    if (detail.isNotBlank() && !detail.equals(primaryCity, ignoreCase = true) && !detail.equals(effectiveDistrict, ignoreCase = true)) parts.add(detail)
+                }
+                parts.joinToString(sep)
             }
         }
     }

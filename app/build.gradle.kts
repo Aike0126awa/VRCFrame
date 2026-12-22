@@ -35,8 +35,8 @@ android {
         applicationId = "io.github.aike0126awa.vrcframe"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = "1.2.0-Pre"
+        versionCode = 4
+        versionName = "1.2.1-Pre"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
