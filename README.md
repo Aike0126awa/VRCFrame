@@ -24,6 +24,16 @@
 
 ---
 
+## 效果展示
+
+以下为 VRCFrame 实机成片效果展示（左图为**实况照片**提取内嵌动态画面的循环演示，原图在相册中支持长按播放并保留原音轨；右图为**原相机拍摄后后台自动加框**生成效果）：
+
+| 实况照片动态效果 | 原相机后台自动加框效果 |
+| :---: | :---: |
+| ![VRCFrame Live Photo Showcase](docs/showcase_1.webp) | ![VRCFrame Auto-Processed Camera Showcase](docs/showcase_auto.jpg) |
+
+---
+
 ## 核心特性
 
 - **1:1 复刻 VRChat Prints 拍立得样式**：纯白 `#FFFFFF` 画布、直角无阴影原图内嵌、横竖图动态等比留白、纯矢量实心人像/日历/定位图标，以及右侧超长地点自动省略防重叠截断；同时支持可选的居中 Note 文字（默认关闭）。
