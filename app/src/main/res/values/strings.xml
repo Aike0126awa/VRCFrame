@@ -80,14 +80,19 @@
     <string name="settings_live_mode_classic">Classic Notification</string>
     <string name="settings_live_tier_below_a16">System is below Android 16; Live Updates is unsupported and classic silent progress notifications will be used.</string>
     <string name="settings_live_tier_verified">Verified on ColorOS for Live Updates / Fluid Cloud; Auto mode enables pill capsules and two-stage progress.</string>
-    <string name="settings_live_tier_native_unverified">Native Android 16 Live Updates supported but unverified; Auto mode defaults to classic silent notifications. Try Force Enable (Experimental).</string>
-    <string name="settings_live_tier_unsupported">Custom ROM without native Live Updates support; Auto mode uses classic silent progress notifications.</string>
+    <string name="settings_live_tier_native_unverified">Auto requests Live Updates when permitted. Presentation depends on your device.</string>
+    <string name="settings_live_tier_unsupported">Auto uses standard notifications on this ROM. Force Enable tries the Android 16 API but cannot override system restrictions.</string>
     <string name="settings_live_perm_notif_missing_title">Notification permission required</string>
     <string name="settings_live_perm_notif_missing_desc">Grant notification permission first to show progress and Live Updates capsules.</string>
     <string name="settings_live_perm_label">Live Updates / Fluid Cloud Permission</string>
     <string name="settings_live_perm_enabled">Enabled</string>
     <string name="settings_live_perm_disabled_title">Live Updates permission disabled</string>
     <string name="settings_live_perm_disabled_desc">Enable Live Updates / Fluid Cloud in system notification settings, or it will fall back to classic silent notifications.</string>
+    <string name="now_bar_title">VRCFrame missing from Now Bar?</string>
+    <string name="now_bar_steps">In Settings → Developer options, turn on “Live notifications for all apps”. On some versions, look under More settings.\n\nIf Developer options is hidden, go to Settings → About phone → Software information and tap Build number 7 times.</string>
+    <string name="now_bar_note">This optional switch affects all apps. Some One UI versions omit it. No USB debugging is needed. To test, select Auto, enable auto-frame, take a photo and check the result above.</string>
+    <string name="now_bar_open">Open Developer options</string>
+    <string name="now_bar_manual">Open Settings → Developer options manually.</string>
     <string name="settings_banner_button">Banner Notification Settings</string>
 
     <string name="settings_language_card_title">Language &amp; Watermark</string>
@@ -139,7 +144,7 @@
     <string name="dialog_overlay_title">Enable Floating Indicator (Optional)</string>
     <string name="dialog_overlay_body">Granting overlay permission displays a tiny edge dot during background monitoring to help prevent aggressive system freezing.</string>
     <string name="dialog_native_unverified_title">About Live Updates</string>
-    <string name="dialog_native_unverified_body">Your OS supports native Android 16 Live Updates but has not been tested on real hardware yet, so Live Updates is off by default. You can force-enable it in Settings—please open a GitHub Issue whether it works or not!</string>
+    <string name="dialog_native_unverified_body">Auto now requests Live Updates for background framing. This device has not been verified. Check the latest result in Settings after taking a photo.</string>
     <string name="snackbar_promoted_prompt">Enable Live Updates / Fluid Cloud in system notification settings</string>
 
     <!-- Notifications & Channels -->
@@ -157,4 +162,18 @@
     <string name="notif_complete_tap_view">Tap to view photo</string>
     <string name="notif_complete_saved_dir">Saved to Pictures/VRCFrame</string>
     <string name="notif_failed_title">VRCFrame auto-framing failed</string>
+    <string name="settings_back">Back</string>
+    <string name="settings_frame_group">Frame and export</string>
+    <string name="settings_system_group">Background and permissions</string>
+    <string name="settings_monitor">Background monitoring</string>
+    <string name="settings_defaults_summary">Photographer, date and location</string>
+    <string name="settings_languages">Languages</string>
+    <string name="settings_quality_summary">JPEG quality %1$d%%</string>
+    <string name="live_result_none">No Live Update sampled in this session. Enable auto-frame and take a photo to check.</string>
+    <string name="live_result_promoted">Last check: Android promoted the notification. Your device decides where it appears.</string>
+    <string name="live_result_standard">Last check: Android kept the notification standard.</string>
+    <string name="live_result_permission">Last check: Live Updates were not permitted.</string>
+    <string name="live_result_structure">Last check: the notification did not meet system promotion criteria.</string>
+    <string name="live_result_failed">Last check: the Live Update request failed.</string>
+    <string name="live_result_unknown">Last check: no active progress notification could be read.</string>
 </resources>

@@ -1,8 +1,10 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package com.vrcframe.app.ui.theme
 
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -12,27 +14,22 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 
 private val LightColors = lightColorScheme(
-    primary = Color(0xFF1F2937),
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFFE5E7EB),
-    onPrimaryContainer = Color(0xFF111827),
-    secondary = Color(0xFF4B5563),
-    onSecondary = Color.White,
-    background = Color(0xFFF7F7F8),
-    surface = Color(0xFFFFFFFF),
-    surfaceVariant = Color(0xFFECEEF1),
+    primary = Color(0xFF4848B4),
+    primaryContainer = Color(0xFFE2DFFF),
+    onPrimaryContainer = Color(0xFF302E94),
+    surface = Color(0xFFFAF8FF),
+    surfaceContainer = Color(0xFFEFEDFA),
+    surfaceContainerLow = Color(0xFFF5F3FF),
 )
 
 private val DarkColors = darkColorScheme(
-    primary = Color(0xFFE5E7EB),
-    onPrimary = Color(0xFF111827),
-    primaryContainer = Color(0xFF374151),
-    onPrimaryContainer = Color(0xFFF9FAFB),
-    secondary = Color(0xFF9CA3AF),
-    onSecondary = Color(0xFF111827),
-    background = Color(0xFF111214),
-    surface = Color(0xFF181A1D),
-    surfaceVariant = Color(0xFF25282D),
+    primary = Color(0xFFC2C1FF),
+    onPrimary = Color(0xFF181176),
+    primaryContainer = Color(0xFF353499),
+    onPrimaryContainer = Color(0xFFE2DFFF),
+    surface = Color(0xFF13131C),
+    surfaceContainer = Color(0xFF20202C),
+    surfaceContainerLow = Color(0xFF1B1B25),
 )
 
 @Composable
@@ -49,7 +46,7 @@ fun VrcFrameTheme(
         else -> LightColors
     }
 
-    MaterialTheme(
+    MaterialExpressiveTheme(
         colorScheme = colorScheme,
         content = content,
     )

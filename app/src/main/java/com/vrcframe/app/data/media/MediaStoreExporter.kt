@@ -12,7 +12,11 @@ import androidx.exifinterface.media.ExifInterface
 import com.vrcframe.app.data.model.PhotoMetadata
 import com.vrcframe.app.data.model.ProcessResult
 import com.vrcframe.app.data.model.WatermarkRenderParams
+import com.vrcframe.app.engine.FrameLayoutSpec
 import com.vrcframe.app.engine.FrameRenderer
+import com.vrcframe.app.engine.livephoto.FramedGainMap
+import com.vrcframe.app.engine.livephoto.JpegSegmentParser
+import com.vrcframe.app.engine.livephoto.LivePhotoXmpCodec
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -96,6 +100,20 @@ object MediaStoreExporter {
                 outWidth = framedBitmap.width,
                 outHeight = framedBitmap.height,
             )
+
+            val spec = FrameLayoutSpec.calculate(sourceBitmap.width, sourceBitmap.height)
+            sourceBitmap.recycle()
+            sourceBitmap = null
+            framedBitmap.recycle()
+            framedBitmap = null
+            val map = ExifMetadataReader.openOriginalInputStream(context, sourceUri)?.use {
+                FramedGainMap.render(it, metadata.orientation, spec)
+            }
+            if (map != null) {
+                val xml = LivePhotoXmpCodec.staticHdrXmp(map.jpeg.size)
+                val primary = JpegSegmentParser.injectOrReplaceXmp(tempFile.readBytes(), xml)
+                tempFile.writeBytes(map.attach(primary))
+            }
 
             onProgress?.invoke(90, "正在写入相册...")
             val outputName = buildOutputFileName(metadata.displayName)

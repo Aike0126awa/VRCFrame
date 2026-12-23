@@ -19,6 +19,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
@@ -47,6 +49,11 @@ object AutoWatermarkProgressNotifier {
     private const val ERROR_AUTO_TIMEOUT_MS = 5_000L
 
     private val notifierScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    // In-memory only. Never retain the notification text, photo URI or other metadata.
+    private val lastResult = MutableStateFlow<Int?>(null)
+    val lastPromotionResult = lastResult.asStateFlow()
+    private var inspection: Job? = null
 
     private val lock = Any()
     private var generation = 0L
@@ -280,6 +287,31 @@ object AutoWatermarkProgressNotifier {
         )
     }
 
+    @androidx.annotation.RequiresApi(36)
+    private fun inspectPromotion(manager: NotificationManager) {
+        synchronized(lock) {
+            if (inspection?.isActive == true) return
+            inspection = notifierScope.launch(Dispatchers.IO) {
+                // notify() is asynchronous. Inspect the system copy, not the local builder.
+                delay(350)
+                val active = runCatching {
+                    manager.activeNotifications.firstOrNull {
+                        it.id == PROGRESS_NOTIFICATION_ID && it.tag == null
+                    }?.notification
+                }.getOrNull()
+                val result = when {
+                    active == null -> R.string.live_result_unknown
+                    active.flags and Notification.FLAG_PROMOTED_ONGOING != 0 -> R.string.live_result_promoted
+                    !active.hasPromotableCharacteristics() -> R.string.live_result_structure
+                    else -> R.string.live_result_standard
+                }
+                synchronized(lock) {
+                    if (inspection == coroutineContext[Job]) lastResult.value = result
+                }
+            }
+        }
+    }
+
     private fun postProgressNotification(
         context: Context,
         notificationManager: NotificationManager,
@@ -296,9 +328,9 @@ object AutoWatermarkProgressNotifier {
         val shouldAttemptLiveUpdates = LiveUpdatesDevicePolicy.shouldUseLiveUpdates(
             tier = tier,
             mode = liveUpdatesMode,
-        ) && canPostPromotedNotifications(context)
-
-        if (shouldAttemptLiveUpdates && Build.VERSION.SDK_INT >= LiveUpdatesDevicePolicy.MIN_LIVE_UPDATES_SDK) {
+        )
+        val allowed = shouldAttemptLiveUpdates && canPostPromotedNotifications(context)
+        if (allowed && Build.VERSION.SDK_INT >= LiveUpdatesDevicePolicy.MIN_LIVE_UPDATES_SDK) {
             val postedLiveUpdate = runCatching {
                 val liveNotification = buildLiveUpdatesNotification(
                     context = context,
@@ -313,9 +345,21 @@ object AutoWatermarkProgressNotifier {
                 )
                 notificationManager.notify(PROGRESS_NOTIFICATION_ID, liveNotification)
             }.isSuccess
-            if (postedLiveUpdate) return
+            if (postedLiveUpdate) {
+                inspectPromotion(notificationManager)
+                return
+            }
         }
 
+        synchronized(lock) {
+            inspection?.cancel()
+            inspection = null
+            lastResult.value = when {
+                !shouldAttemptLiveUpdates -> null
+                !allowed -> R.string.live_result_permission
+                else -> R.string.live_result_failed
+            }
+        }
         val classicNotification = buildClassicProgressNotification(
             context = context,
             title = title,

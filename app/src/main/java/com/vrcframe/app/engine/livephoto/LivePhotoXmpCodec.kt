@@ -14,8 +14,7 @@ import javax.xml.parsers.DocumentBuilderFactory
  *   `OpCamera:MotionPhotoPrimaryPresentationTimestampUs`, etc.).
  * - Updates both `Container:Item[MotionPhoto]/Item:Length` and `OpCamera:VideoLength` to the exact
  *   remuxed MP4 byte length.
- * - Completely strips `hdrgm:*` and `GainMap` nodes so ColorOS / Android galleries cleanly recognize
- *   the newly framed SDR Polaroid Live Photo without ProXDR distortion.
+ * - Only declares a gain map when the framed auxiliary JPEG is available.
  */
 object LivePhotoXmpCodec {
 
@@ -145,13 +144,14 @@ object LivePhotoXmpCodec {
     /**
      * Generates a clean Motion Photo v2 XMP packet with dynamic ColorOS `OpCamera:*` passthrough,
      * optional MicroVideo v1 dual-compatibility attributes (for HyperOS 3 / ZTE MyOS), exact
-     * [newMp4LengthBytes] (and optional trailing bytes for Huawei/Honor `LIVE_` footer), and zero
-     * `hdrgm` / `GainMap` entries.
+     * [newMp4LengthBytes] (and optional trailing bytes for Huawei/Honor `LIVE_` footer), and an optional newly framed gain map.
      */
     fun buildRemuxedXmp(
         original: LivePhotoXmpInfo,
         newMp4LengthBytes: Long,
         trailingBytesAfterMp4: Long = 0L,
+        primaryPadding: Int = 0,
+        gainMapLength: Int = 0,
     ): String {
         require(newMp4LengthBytes > 0L) { "MP4 length must be positive" }
         val totalContainerVideoLength = newMp4LengthBytes + trailingBytesAfterMp4.coerceAtLeast(0L)
@@ -176,6 +176,7 @@ object LivePhotoXmpCodec {
         }
         sb.append("        xmlns:Container=\"$NS_CONTAINER\"\n")
         sb.append("        xmlns:Item=\"$NS_ITEM\"\n")
+        if (gainMapLength > 0) sb.append(HDR_ATTRIBUTES)
         sb.append("      GCamera:MotionPhoto=\"1\"\n")
         sb.append("      GCamera:MotionPhotoVersion=\"1\"")
 
@@ -205,8 +206,9 @@ object LivePhotoXmpCodec {
         sb.append("              Item:Mime=\"image/jpeg\"\n")
         sb.append("              Item:Semantic=\"Primary\"\n")
         sb.append("              Item:Length=\"0\"\n")
-        sb.append("              Item:Padding=\"0\"/>\n")
+        sb.append("              Item:Padding=\"$primaryPadding\"/>\n")
         sb.append("          </rdf:li>\n")
+        if (gainMapLength > 0) sb.append(gainMapItem(gainMapLength))
         sb.append("          <rdf:li rdf:parseType=\"Resource\">\n")
         sb.append("            <Container:Item\n")
         sb.append("              Item:Mime=\"video/mp4\"\n")
@@ -220,6 +222,25 @@ object LivePhotoXmpCodec {
         sb.append("</x:xmpmeta>")
         return sb.toString()
     }
+
+    private const val HDR_ATTRIBUTES =
+        " xmlns:hdrgm=\"http://ns.adobe.com/hdr-gain-map/1.0/\" hdrgm:Version=\"1.0\" "
+
+    private fun gainMapItem(length: Int) =
+        """<rdf:li rdf:parseType="Resource"><Container:Item Item:Mime="image/jpeg" Item:Semantic="GainMap" Item:Length="$length"/></rdf:li>"""
+
+    internal fun staticHdrXmp(length: Int): String = """
+        <x:xmpmeta xmlns:x="adobe:ns:meta/">
+          <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+            <rdf:Description rdf:about="" xmlns:Container="$NS_CONTAINER" xmlns:Item="$NS_ITEM" $HDR_ATTRIBUTES>
+              <Container:Directory><rdf:Seq>
+                <rdf:li rdf:parseType="Resource"><Container:Item Item:Mime="image/jpeg" Item:Semantic="Primary"/></rdf:li>
+                ${gainMapItem(length)}
+              </rdf:Seq></Container:Directory>
+            </rdf:Description>
+          </rdf:RDF>
+        </x:xmpmeta>
+    """.trimIndent()
 
     private fun escapeXmlAttr(value: String): String {
         return value

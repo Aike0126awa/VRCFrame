@@ -3,13 +3,13 @@
 <h1 style="font-size: 2.8em;">VRCFrame</h1>
 
 <p>
-  <a href="https://github.com/Aike0126awa/VRCFrame/releases#release-v1.1.0">
+  <a href="https://github.com/Aike0126awa/VRCFrame/releases/latest">
     <img src="https://img.shields.io/github/v/release/Aike0126awa/VRCFrame?style=flat-square&label=Latest&color=007ec6" alt="Latest Release" />
   </a>
-  <a href="https://github.com/Aike0126awa/VRCFrame/releases/tag/v1.2.1-Pre">
+  <a href="https://github.com/Aike0126awa/VRCFrame/releases/tag/v1.3.0-Pre">
     <img src="https://img.shields.io/github/v/release/Aike0126awa/VRCFrame?include_prereleases&style=flat-square&label=Pre-Release&color=8a2be2" alt="Pre-Release" />
   </a>
-  <img src="https://img.shields.io/badge/Android-8.0%2B%20(API%2026--36)-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android 8.0+" />
+  <img src="https://img.shields.io/badge/Android-8.0%2B%20(API%2026%2B)-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android 8.0+" />
   <a href="LICENSE">
     <img src="https://img.shields.io/github/license/Aike0126awa/VRCFrame?style=flat-square&label=License&color=007ec6" alt="License GPL-3.0" />
   </a>
@@ -21,16 +21,32 @@
 
 </div>
 
+## v1.3.0-Pre 预发行版
+
+[下载正式签名 APK](https://github.com/Aike0126awa/VRCFrame/releases/download/v1.3.0-Pre/VRCFrame-v1.3.0-Pre.apk) · [完整更新说明](https://github.com/Aike0126awa/VRCFrame/releases/tag/v1.3.0-Pre) · [与 v1.2.1-Pre 比较](https://github.com/Aike0126awa/VRCFrame/compare/v1.2.1-Pre...v1.3.0-Pre)
+
+本版的 `versionCode` 为 `5`，最低支持 Android 8.0。希望使用稳定版本的用户可前往[最新正式版](https://github.com/Aike0126awa/VRCFrame/releases/latest)。
+
+| 本版变化 | 使用说明 |
+| --- | --- |
+| Material 3 Expressive | 更新预览、相册、按钮与加载动画。设置首页顶部可直接开启自动加框，其余选项分为六个二级页面。 |
+| 预测性返回 | 在支持的系统上，从设置二级页或内置相册左右侧滑动可预览上一页，松手前回拖可取消。根页面保留系统返回动画。 |
+| 实况照片 | 修复荣耀 MagicOS 11 扩展头与长度，重建三星 One UI 9 的 SEF 主视频和独立预览，加入努比亚样张回归。 |
+| Ultra HDR 与视频尺寸 | 普通照片和实况封面支持重建 JPEG/R 增益图。视频优先按原显示尺寸加框，编码能力不足时回退。 |
+| 实况窗 | Android 16+ 的 One UI、Pixel 和 Nothing OS 等可在自动模式下尝试 Live Updates。在「设置 → 实况窗」查看最近一次检测结果。 |
+
+**三星 Now Bar**：如果列表中找不到 VRCFrame，可查看「设置 → 实况窗」内的 One UI 专属引导。部分固件在开发者选项中提供 “Live notifications for all apps”。此开关会影响所有应用，无需开启 USB 调试。即使通知已获提升，系统也可能不显示胶囊。
+
 > [!IMPORTANT]
 > **系统兼容性说明**
 >
-> 当前软件的**实况窗（Android 16+ 实时更新 / 流体云）**和**实况照片（Motion Photo）**支持目前仅测试 **OPPO / 一加 / 真我**手机的 **ColorOS 17** 系统，若在其他系统（如 HyperOS、OriginOS、One UI、HarmonyOS、原生 Android 等）出现问题，请提交 Issue。
+> 既有实机验收以 ColorOS 17 为主。本版已用 ColorOS 17、HarmonyOS 4.2、HyperOS 3/4、MagicOS 11、One UI 9、MyOS 13 和 NebulaAIOS 1 样张验证文件解析和回封。新版本在各原厂相册中的播放、编辑和 HDR 显示仍需实机验证。
 >
-> **跨系统实况窗策略（`v1.1.0`）**：本项目**仅遵循 Android 16+ AOSP 标准 Live Updates 接口（不接入各厂商需白名单审核的闭源私有岛 SDK）**；未实测的原生系统与未适配的定制系统（如 HyperOS、HarmonyOS 等）默认自动降级为经典静音进度通知，同时可在设置页手动切换实验性模式。
+> **跨系统实况窗策略**：本项目**仅遵循 Android 16+ AOSP 标准 Live Updates 接口（不接入各厂商需白名单审核的闭源私有岛 SDK）**；Android 16+ 的 One UI、Pixel、Nothing OS 等在自动模式下会尝试申请提升通知。HyperOS、HarmonyOS 等默认使用经典通知，API 36+ 可手动尝试强制开启。系统是否提升通知可在「设置 → 实况窗」查看最近一次采样结果，实际展示位置由系统决定。
 >
 > 提交 Issue 时，建议附带以下信息以便快速定位：
 > 1. **设备与系统信息**：手机型号、系统名称及版本号、Android 版本；
-> 2. **应用版本**：VRCFrame 版本号（如 `v1.1.0`）；
+> 2. **应用版本**：VRCFrame 版本号（如 `v1.3.0-Pre`）；
 > 3. **问题类型与复现步骤**：实况照片导出异常 / 实况窗不显示 / 后台监听失效 / GPS 读取异常等；
 > 4. **现场截图或日志**：报错截图、相册异常截图，或 `adb logcat` 日志（可过滤 `VRCFrameWatch` 或崩溃堆栈）；
 > 5. **脱敏测试样张（如涉及实况兼容）**：不含隐私信息且未经社交软件压缩的原图文件，建议打包为 `.zip` 上传，防止 GitHub 重压抹除实况数据。
@@ -61,7 +77,9 @@
 ## 核心特性
 
 - **1:1 复刻 VRChat Prints 拍立得样式**：纯白 `#FFFFFF` 画布、直角无阴影原图内嵌、横竖图动态等比留白、纯矢量实心人像/日历/定位图标，以及右侧超长地点自动省略防重叠截断；同时支持可选的居中 Note 文字（默认关闭）。
-- **实况照片无损动态与音轨保留**：采用 Android 原生 `MediaExtractor` / `MediaMuxer` 轨道清洗 + Jetpack Media3 `Transformer` 硬件加速合成（无 FFmpeg，包体轻巧），自动适配竖拍旋转角与 10-bit HDR 色调映射，并动态透传回封 `OpCamera:*` 与标准 Motion Photo v2 XMP 元数据，保留原音轨与流畅长按播放。
+- **实况照片与原始分辨率**：优先按原视频旋转后的显示宽高合成相框，保留主音轨。原编码器无法保持尺寸时，先尝试另一种编码（AVC 或 HEVC），再降级到适配硬件的对齐尺寸。视频需要重新编码，10-bit HDR 视频仍使用色调映射。
+- **Ultra HDR 静态图与实况封面**：对识别到的 JPEG/R 增益图按相框位置重新绘制，保留增益参数，重建 MPF 索引和 XMP 目录。增益图缺失、无效或无法解码时保留 SDR 主图。
+- **多厂商封装**：支持 ColorOS 的 `OpCamera:*` 字段、华为与荣耀的 `LIVE_` 尾部（含荣耀 `HiHonor_ExtInfo`）、三星 SEF 主视频与独立预览，以及小米、中兴、努比亚样张中的 MicroVideo / Motion Photo 格式。三星预览转码失败时仅写入主视频。样张回归覆盖文件结构，原厂相册的播放、编辑和 HDR 显示仍需对应机型实测。
 - **应用内 MediaStore 选图与完整 GPS 读取**：内置轻量相册网格（支持按相册筛选、单选/多选、自动排除输出目录），配合 `MediaStore.setRequireOriginal` 避免系统选择器或系统分享抹除 GPS 隐私数据；保留系统相册 `ACTION_SEND` / `ACTION_SEND_MULTIPLE` 分享入口。
 - **后台自动加框与快捷磁贴（按需开启）**：支持下拉控制中心「VRC 水印」快捷磁贴一键启停，由独立前台服务（`specialUse`）通过被动事件（`ContentObserver` + `FileObserver`）监听 `DCIM/Camera` 新增照片并串行导出副本至 `Pictures/VRCFrame/`，绝不修改原图。注：在 ColorOS 17 等启用严格系统墓碑冻结机制的系统上，退至后台后进程可能被系统自动冻结（此时几乎零耗电）；若拍照后未实时触发，拍完下拉点一下常驻通知或切回 VRCFrame，进程解冻后会自动批量补齐刚拍的照片。
 - **静音实时进度通知与完整降级体验（Android 16+ Live Updates / ColorOS 流体云）**：后台自动加框时自动弹出静音进度条通知，原生适配 Android 16+ `ProgressStyle` 实时更新胶囊，全部完成后原地切换为 `✓` 胶囊（点击直达成品图），3 秒后自动消失不残留；不支持实况窗的设备自动降级为经典静音进度通知，同样支持实况两阶段文案、完成态 `✓`、点击直达相册与 3 秒自动消失。
@@ -71,7 +89,7 @@
 
 ---
 
-## 实机截图
+## 实机截图（旧版界面）
 
 | 实时预览与微调 | 应用内选图 | 设置与后台监听 |
 | :---: | :---: | :---: |
@@ -92,7 +110,7 @@ VRCFrame 的所有图片渲染、EXIF/XMP 解析与实况视频合成均**完全
 | `POST_NOTIFICATIONS` | 显示后台自动加框常驻状态通知及静音进度通知 |
 | `POST_PROMOTED_NOTIFICATIONS` | Android 16+ 实时更新 / 流体云进度胶囊：将后台自动加框进度通知原生呈现为 Live Updates / ColorOS 流体云胶囊 |
 | `SYSTEM_ALERT_WINDOW` | **可选悬浮窗权限**：用于开启后台自动监听时在屏幕边缘显示轻量状态浮标，防止 ColorOS 墓碑机制冻结进程 |
-| `INTERNET` | **可选功能（默认关闭）**：仅当您在设置页主动开启「允许联网反查地名」且系统自带 `Geocoder` 解析失败时，才向 BigDataCloud 逆地理接口发送经纬度以换取中文地名 |
+| `INTERNET` | **可选功能（默认关闭）**：开启「设置 → 水印默认信息 → 允许联网反查地名」后，系统地理编码失败时会将经纬度发送至 OpenStreetMap Nominatim，失败后尝试 BigDataCloud。关闭此选项可停用这两个额外服务。 |
 
 导出文件统一保存至系统相册 `Pictures/VRCFrame/` 目录，原始照片保持只读不被覆盖。
 
@@ -102,7 +120,7 @@ VRCFrame 的所有图片渲染、EXIF/XMP 解析与实况视频合成均**完全
 
 ### 环境要求
 - JDK 17+（项目默认兼容 Gradle 9.x / AGP 9.x）
-- Android SDK `compileSdk = 36`（`minSdk = 26`，`targetSdk = 36`）
+- Android SDK `compileSdk = 37.1`（`minSdk = 26`，`targetSdk = 36`）
 
 ### 编译命令
 ```bash

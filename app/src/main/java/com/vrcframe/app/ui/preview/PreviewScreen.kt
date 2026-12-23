@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package com.vrcframe.app.ui.preview
 
 import androidx.compose.foundation.Image
@@ -16,21 +18,23 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -275,8 +279,8 @@ private fun PreviewStageCard(
 ) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         Box(
             modifier = Modifier
@@ -286,7 +290,7 @@ private fun PreviewStageCard(
         ) {
             val bmp = uiState.previewBitmap
             if (uiState.isLoading || bmp == null) {
-                CircularProgressIndicator()
+                LoadingIndicator()
             } else {
                 val imgModifier = if (fillAvailableSpace) {
                     Modifier
@@ -356,7 +360,8 @@ private fun PhotoEditFormCard(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        shape = MaterialTheme.shapes.extraLarge,
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -468,11 +473,12 @@ private fun PreviewActionButtons(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Button(
+            shapes = ButtonDefaults.shapes(),
             onClick = onExportCurrent,
             enabled = !uiState.isExporting && !uiState.isLoading,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(50.dp),
+                .height(56.dp),
         ) {
             if (uiState.isExporting) {
                 CircularProgressIndicator(
@@ -530,6 +536,7 @@ private fun EmptyLandingView(
         Column(
             modifier = Modifier
                 .widthIn(max = 520.dp)
+                .verticalScroll(rememberScrollState())
                 .padding(24.dp),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -540,13 +547,13 @@ private fun EmptyLandingView(
             }
 
             Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                modifier = Modifier.size(84.dp),
+                shape = MaterialTheme.shapes.extraLarge,
+                color = MaterialTheme.colorScheme.primaryContainer,
+                modifier = Modifier.size(104.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        imageVector = Icons.Default.Add,
+                        imageVector = Icons.Default.AddPhotoAlternate,
                         contentDescription = null,
                         modifier = Modifier.size(40.dp),
                         tint = MaterialTheme.colorScheme.primary,
@@ -558,7 +565,7 @@ private fun EmptyLandingView(
 
             Text(
                 text = stringResource(R.string.preview_empty_title),
-                style = MaterialTheme.typography.headlineSmall,
+                style = MaterialTheme.typography.headlineMediumEmphasized,
                 fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.Center,
             )
@@ -576,7 +583,8 @@ private fun EmptyLandingView(
 
             Button(
                 onClick = onPickPhotos,
-                modifier = Modifier.height(50.dp),
+                shapes = ButtonDefaults.shapes(),
+                modifier = Modifier.height(56.dp),
             ) {
                 Icon(Icons.Default.Add, contentDescription = null)
                 Spacer(Modifier.width(8.dp))

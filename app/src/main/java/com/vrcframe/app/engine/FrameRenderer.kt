@@ -32,7 +32,12 @@ object FrameRenderer {
         params: WatermarkRenderParams,
     ): Bitmap {
         val spec = FrameLayoutSpec.calculate(sourcePhoto.width, sourcePhoto.height)
-        val out = Bitmap.createBitmap(spec.canvasWidth, spec.canvasHeight, Bitmap.Config.ARGB_8888)
+        val profile = sourcePhoto.colorSpace
+        val out = if (profile != null && profile.isWideGamut && profile.model == android.graphics.ColorSpace.Model.RGB) {
+            Bitmap.createBitmap(spec.canvasWidth, spec.canvasHeight, Bitmap.Config.ARGB_8888, true, profile)
+        } else {
+            Bitmap.createBitmap(spec.canvasWidth, spec.canvasHeight, Bitmap.Config.ARGB_8888)
+        }
         val canvas = Canvas(out)
 
         canvas.drawColor(COLOR_BACKGROUND)
@@ -55,6 +60,7 @@ object FrameRenderer {
         referencePhotoWidth: Int,
         referencePhotoHeight: Int,
         params: WatermarkRenderParams,
+        fitFrame: Boolean = false,
     ): Bitmap {
         val spec = FrameLayoutSpec.calculate(referencePhotoWidth, referencePhotoHeight)
         val out = Bitmap.createBitmap(targetCanvasWidth, targetCanvasHeight, Bitmap.Config.ARGB_8888)
@@ -63,11 +69,18 @@ object FrameRenderer {
         val scaleX = targetCanvasWidth.toFloat() / spec.canvasWidth.toFloat()
         val scaleY = targetCanvasHeight.toFloat() / spec.canvasHeight.toFloat()
 
-        canvas.save()
-        canvas.scale(scaleX, scaleY)
-
-        // Solid white frame background
         canvas.drawColor(COLOR_BACKGROUND)
+        canvas.save()
+        if (fitFrame) {
+            val scale = minOf(scaleX, scaleY)
+            canvas.translate(
+                (targetCanvasWidth - spec.canvasWidth * scale) * 0.5f,
+                (targetCanvasHeight - spec.canvasHeight * scale) * 0.5f,
+            )
+            canvas.scale(scale, scale)
+        } else {
+            canvas.scale(scaleX, scaleY)
+        }
 
         // Punch transparent hole where the video frame sits
         val clearPaint = Paint().apply {

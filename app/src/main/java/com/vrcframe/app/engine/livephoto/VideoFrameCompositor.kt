@@ -21,6 +21,7 @@ import androidx.media3.effect.MatrixTransformation
 import androidx.media3.effect.OverlayEffect
 import androidx.media3.effect.Presentation
 import androidx.media3.transformer.Composition
+import androidx.media3.transformer.DefaultEncoderFactory
 import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.EditedMediaItemSequence
 import androidx.media3.transformer.Effects
@@ -31,6 +32,7 @@ import androidx.media3.transformer.Transformer
 import com.vrcframe.app.data.model.WatermarkRenderParams
 import com.vrcframe.app.engine.FrameLayoutSpec
 import com.vrcframe.app.engine.FrameRenderer
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -70,12 +72,13 @@ data class VideoCompositionSpec(
     val outputCanvasWidth: Int,
     val outputCanvasHeight: Int,
     val placement: VideoPlacementTransform,
+    val fitFrame: Boolean = false,
 )
 
 object VideoFrameCompositor {
 
     private const val TAG = "VideoFrameCompositor"
-    private const val MAX_OUTPUT_CANVAS_EDGE = 2160
+    private const val FALLBACK_CANVAS_EDGE = 2160
     private const val ALIGNMENT_PX = 16
     private const val SAMPLE_BUFFER_SIZE = 1024 * 1024 // 1 MB
 
@@ -95,6 +98,22 @@ object VideoFrameCompositor {
         }
     }
 
+    /** Preserve the exact upright track dimensions. Center the entire cover without stretching it. */
+    internal fun sourceSizeSpec(width: Int, height: Int, cover: FrameLayoutSpec): VideoCompositionSpec {
+        require(width > 0 && height > 0)
+        val scale = min(width.toFloat() / cover.canvasWidth, height.toFloat() / cover.canvasHeight)
+        return VideoCompositionSpec(
+            width, height, width, height,
+            VideoPlacementTransform(
+                cover.photoWidth * scale / width,
+                cover.photoHeight * scale / height,
+                (cover.marginLeft - cover.marginRight) * scale / width,
+                (cover.marginBottom - cover.marginTop) * scale / height,
+            ),
+            fitFrame = true,
+        )
+    }
+
     /**
      * Computes 16-pixel-aligned output video canvas dimensions matching [coverLayoutSpec]'s exact
      * aspect ratio, plus the OpenGL NDC (Y-up) transform placing the video inside the cutout.
@@ -103,7 +122,7 @@ object VideoFrameCompositor {
         visualVideoWidth: Int,
         visualVideoHeight: Int,
         coverLayoutSpec: FrameLayoutSpec,
-        maxCanvasEdge: Int = MAX_OUTPUT_CANVAS_EDGE,
+        maxCanvasEdge: Int = FALLBACK_CANVAS_EDGE,
     ): VideoCompositionSpec {
         require(visualVideoWidth > 0 && visualVideoHeight > 0) {
             "Video visual dimensions must be positive: ${visualVideoWidth}x${visualVideoHeight}"
@@ -189,7 +208,7 @@ object VideoFrameCompositor {
         inputMp4: File,
         sanitizedMp4: File,
         rotationHint: Int,
-    ) {
+    ): String {
         val extractor = MediaExtractor()
         var muxer: MediaMuxer? = null
         var muxerStarted = false
@@ -224,7 +243,9 @@ object VideoFrameCompositor {
             muxer.setOrientationHint(rotationHint)
 
             val trackIndexMap = HashMap<Int, Int>()
-            val outVideoTrack = muxer.addTrack(extractor.getTrackFormat(selectedVideoTrack))
+            val videoFormat = extractor.getTrackFormat(selectedVideoTrack)
+            val videoMime = requireNotNull(videoFormat.getString(MediaFormat.KEY_MIME))
+            val outVideoTrack = muxer.addTrack(videoFormat)
             trackIndexMap[selectedVideoTrack] = outVideoTrack
             extractor.selectTrack(selectedVideoTrack)
 
@@ -272,6 +293,7 @@ object VideoFrameCompositor {
                 muxer.writeSampleData(dstTrack, buffer, bufferInfo)
                 extractor.advance()
             }
+            return videoMime
         } finally {
             if (muxer != null) {
                 if (muxerStarted) {
@@ -298,45 +320,57 @@ object VideoFrameCompositor {
         onVideoProgress: ((Int) -> Unit)? = null,
     ) {
         val sanitizedMp4 = File.createTempFile("vrc_live_clean_", ".mp4", context.cacheDir)
-        var overlayBitmap: Bitmap? = null
 
         try {
-            val trackInfo = withContext(Dispatchers.IO) {
+            val (trackInfo, sourceMime) = withContext(Dispatchers.IO) {
                 val info = readVideoTrackInfo(inputMp4)
-                sanitizeMp4Tracks(
+                val mime = sanitizeMp4Tracks(
                     inputMp4 = inputMp4,
                     sanitizedMp4 = sanitizedMp4,
                     rotationHint = info.rotationDegrees,
                 )
-                info
+                info to mime
             }
 
-            val compSpec = computeCompositionSpec(
-                visualVideoWidth = trackInfo.visualWidth,
-                visualVideoHeight = trackInfo.visualHeight,
-                coverLayoutSpec = coverLayoutSpec,
-            )
-
-            overlayBitmap = withContext(Dispatchers.Default) {
-                FrameRenderer.renderVideoOverlayBitmap(
-                    targetCanvasWidth = compSpec.outputCanvasWidth,
-                    targetCanvasHeight = compSpec.outputCanvasHeight,
-                    referencePhotoWidth = coverLayoutSpec.photoWidth,
-                    referencePhotoHeight = coverLayoutSpec.photoHeight,
-                    params = params,
-                )
+            suspend fun encode(spec: VideoCompositionSpec, mime: String? = null) {
+                val overlay = withContext(Dispatchers.Default) {
+                    FrameRenderer.renderVideoOverlayBitmap(
+                        spec.outputCanvasWidth, spec.outputCanvasHeight,
+                        coverLayoutSpec.photoWidth, coverLayoutSpec.photoHeight, params,
+                        fitFrame = spec.fitFrame,
+                    )
+                }
+                try {
+                    runTransformerOnMain(context, sanitizedMp4, outputMp4, spec, overlay, onVideoProgress, mime)
+                } finally {
+                    overlay.recycle()
+                }
             }
 
-            runTransformerOnMain(
-                context = context,
-                inputMp4 = sanitizedMp4,
-                outputMp4 = outputMp4,
-                compSpec = compSpec,
-                overlayBitmap = overlayBitmap,
-                onVideoProgress = onVideoProgress,
-            )
+            val width = trackInfo.visualWidth
+            val height = trackInfo.visualHeight
+            val native = sourceSizeSpec(width, height, coverLayoutSpec)
+            // A hardware decoder can support a larger frame than its matching encoder.
+            // Try the other common MP4 codec at native size before changing the canvas.
+            val alternate = if (sourceMime == MediaFormat.MIMETYPE_VIDEO_HEVC) {
+                MediaFormat.MIMETYPE_VIDEO_AVC
+            } else {
+                MediaFormat.MIMETYPE_VIDEO_HEVC
+            }
+            for (mime in listOf(sourceMime, alternate)) {
+                try {
+                    encode(native, mime)
+                    val encoded = withContext(Dispatchers.IO) { readVideoTrackInfo(outputMp4) }
+                    if (encoded.visualWidth == width && encoded.visualHeight == height) return
+                    Log.w(TAG, "$mime returned ${encoded.visualWidth}x${encoded.visualHeight} for ${width}x$height")
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: RuntimeException) {
+                    Log.w(TAG, "Source-size export failed for $mime", failure)
+                }
+            }
+            encode(computeCompositionSpec(width, height, coverLayoutSpec))
         } finally {
-            overlayBitmap?.recycle()
             sanitizedMp4.delete()
         }
     }
@@ -348,7 +382,8 @@ object VideoFrameCompositor {
         outputMp4: File,
         compSpec: VideoCompositionSpec,
         overlayBitmap: Bitmap,
-        onVideoProgress: ((Int) -> Unit)? = null,
+        onVideoProgress: ((Int) -> Unit)?,
+        videoMime: String?,
     ) = withContext(Dispatchers.Main) {
         suspendCancellableCoroutine { cont ->
             val presentation = Presentation.createForWidthAndHeight(
@@ -388,6 +423,12 @@ object VideoFrameCompositor {
             }
 
             val transformer = Transformer.Builder(context)
+                .apply { if (videoMime != null) setVideoMimeType(videoMime) }
+                .setEncoderFactory(
+                    DefaultEncoderFactory.Builder(context)
+                        .setEnableFallback(!compSpec.fitFrame)
+                        .build(),
+                )
                 .addListener(object : Transformer.Listener {
                     override fun onCompleted(composition: Composition, exportResult: ExportResult) {
                         stopProgressPolling()

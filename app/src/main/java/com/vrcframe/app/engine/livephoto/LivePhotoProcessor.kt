@@ -11,6 +11,7 @@ import com.vrcframe.app.data.model.ProcessResult
 import com.vrcframe.app.data.model.WatermarkRenderParams
 import com.vrcframe.app.engine.FrameLayoutSpec
 import com.vrcframe.app.engine.FrameRenderer
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -20,8 +21,8 @@ import java.io.FileOutputStream
  * End-to-end ColorOS O Live Photo / Google Motion Photo processor:
  * 1. Demux: strict JPEG marker walk + XMP + ISO BMFF `ftyp` fallback -> primary JPEG + clean MP4.
  * 2. Dual-track render: full-res framed cover JPEG + hardware-accelerated Media3 framed MP4.
- * 3. Remux: rewrite clean XMP (dynamic OpCamera:* passthrough, exact new MP4 length, no hdrgm/GainMap)
- *    and concatenate `[coverJpegWithXmp] + [framedMp4]` into Pictures/VRCFrame/.
+ * 3. Remux: rewrite clean XMP (dynamic OpCamera:* passthrough, exact track lengths, reframed gain map)
+ *    and rebuild the source format’s motion envelope before saving to Pictures/VRCFrame/.
  */
 object LivePhotoProcessor {
 
@@ -171,6 +172,26 @@ object LivePhotoProcessor {
                 },
             )
 
+            // Samsung stores a separate short clip, not a downscaled copy of the main timeline.
+            // Reuse the input scratch file now that the main transformation has finished.
+            val autoPlay = parsed.samsungAutoPlay?.let { range ->
+                withContext(Dispatchers.IO) {
+                    val preview = File.createTempFile("vrc_live_preview_", ".mp4", cacheDir)
+                    try {
+                        inputMp4File.outputStream().use { it.write(sourceBytes, range.first, range.last - range.first + 1) }
+                        VideoFrameCompositor.compositeFramedVideo(context, inputMp4File, preview, coverSpec, params)
+                        preview.readBytes()
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (failure: Exception) {
+                        android.util.Log.w("LivePhotoProcessor", "Omitting unavailable SEF preview", failure)
+                        null
+                    } finally {
+                        preview.delete()
+                    }
+                }
+            }
+
             // 4. Remux: rewrite clean XMP with exact new MP4 length & concatenate JPEG + MP4
             onStageChange?.invoke("正在回封实况元数据并保存...")
             onProgress?.invoke(95, "正在重封装并写入相册...", true)
@@ -181,32 +202,21 @@ object LivePhotoProcessor {
                 }
 
                 val coverBytes = coverJpegFile.readBytes()
-                val huaweiTrailerBytes = if (
-                    parsed.vendorFormat == JpegSegmentParser.LivePhotoVendorFormat.HUAWEI_HONOR_LIVE &&
-                    parsed.huaweiHonorTrailerPrefix != null
-                ) {
-                    JpegSegmentParser.buildHuaweiHonorTrailer(
-                        prefix = parsed.huaweiHonorTrailerPrefix,
-                        newMp4LengthBytes = newMp4Length,
-                    )
-                } else {
-                    null
-                }
-                val newXmpXml = LivePhotoXmpCodec.buildRemuxedXmp(
+                val map = FramedGainMap.render(sourceBytes.inputStream(), metadata.orientation, coverSpec)
+                val envelope = MotionEnvelope.build(parsed, newMp4Length, autoPlay)
+                val xml = LivePhotoXmpCodec.buildRemuxedXmp(
                     original = xmpInfo,
                     newMp4LengthBytes = newMp4Length,
-                    trailingBytesAfterMp4 = huaweiTrailerBytes?.size?.toLong() ?: 0L,
+                    trailingBytesAfterMp4 = envelope.trailer.size.toLong(),
+                    primaryPadding = envelope.prefix.size,
+                    gainMapLength = map?.jpeg?.size ?: 0,
                 )
-                val coverWithXmp = JpegSegmentParser.injectOrReplaceXmp(coverBytes, newXmpXml)
-
+                val primary = JpegSegmentParser.injectOrReplaceXmp(coverBytes, xml)
                 FileOutputStream(finalRemuxFile).use { fos ->
-                    fos.write(coverWithXmp)
-                    outputMp4File.inputStream().use { mp4In ->
-                        mp4In.copyTo(fos)
-                    }
-                    if (huaweiTrailerBytes != null) {
-                        fos.write(huaweiTrailerBytes)
-                    }
+                    fos.write(map?.attach(primary) ?: primary)
+                    fos.write(envelope.prefix)
+                    outputMp4File.inputStream().use { it.copyTo(fos) }
+                    fos.write(envelope.trailer)
                 }
 
                 val outputName = MediaStoreExporter.buildOutputFileName(metadata.displayName)

@@ -133,7 +133,7 @@ class LiveUpdatesDevicePolicyTest {
 
     @Test
     fun shouldUseLiveUpdates_respectsModeAndApiLevel() {
-        // AUTO: only VERIFIED enables Live Updates
+        // AUTO attempts the public API on verified and unverified native systems.
         assertTrue(
             LiveUpdatesDevicePolicy.shouldUseLiveUpdates(
                 tier = LiveUpdatesSupportTier.VERIFIED,
@@ -141,7 +141,7 @@ class LiveUpdatesDevicePolicyTest {
                 sdkInt = 36,
             ),
         )
-        assertFalse(
+        assertTrue(
             LiveUpdatesDevicePolicy.shouldUseLiveUpdates(
                 tier = LiveUpdatesSupportTier.NATIVE_UNVERIFIED,
                 mode = LiveUpdatesMode.AUTO,
@@ -212,7 +212,7 @@ class LiveUpdatesDevicePolicyTest {
                 sdkInt = 36,
             ),
         )
-        assertFalse(
+        assertTrue(
             LiveUpdatesDevicePolicy.shouldPromptForPromotedNotificationPermission(
                 tier = LiveUpdatesSupportTier.NATIVE_UNVERIFIED,
                 mode = LiveUpdatesMode.AUTO,
@@ -377,5 +377,34 @@ class LiveUpdatesDevicePolicyTest {
                 emuiVersion = "  ",
             ),
         )
+    }
+
+    @Test
+    fun nativeDevicesAttemptPromotionOnlyOnAndroid16AndAbove() {
+        for (brand in listOf("Samsung", "Google", "Nothing")) {
+            for (sdk in listOf(35, 36, 37)) {
+                val tier = LiveUpdatesDevicePolicy.resolveSupportTier(sdk, brand, brand)
+                assertEquals("$brand API $sdk", sdk >= 36,
+                    LiveUpdatesDevicePolicy.shouldUseLiveUpdates(tier, LiveUpdatesMode.AUTO, sdk))
+                assertFalse(LiveUpdatesDevicePolicy.shouldUseLiveUpdates(tier, LiveUpdatesMode.CLASSIC_ONLY, sdk))
+            }
+        }
+    }
+
+    @Test
+    fun nowBarGuideIsLimitedToModernSamsungFirmware() {
+        fun visible(sdk: Int = 36, maker: String = "Samsung", display: String = "",
+                    fingerprint: String = "samsung/product/model", feature: Boolean = false) =
+            LiveUpdatesDevicePolicy.showOneUiNowBarGuide(sdk, maker, display, fingerprint, feature)
+
+        assertTrue(visible())
+        assertTrue(visible(sdk = 37, fingerprint = "", feature = true))
+        assertFalse(visible(sdk = 35, feature = true))
+        assertFalse(visible(display = "LineageOS", feature = true))
+        assertFalse(visible(fingerprint = "generic/aosp/device"))
+        assertFalse(visible(fingerprint = "generic/product/device"))
+        for (brand in listOf("OnePlus", "OPPO", "realme", "Google", "Nothing", "Xiaomi")) {
+            assertFalse(visible(maker = brand, feature = true))
+        }
     }
 }

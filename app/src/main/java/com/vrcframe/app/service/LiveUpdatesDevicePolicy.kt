@@ -174,6 +174,31 @@ object LiveUpdatesDevicePolicy {
         return true
     }
 
+    /** UI hint only. This does not change the promotion policy or require a Samsung SDK. */
+    fun showOneUiNowBarGuide(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < MIN_LIVE_UPDATES_SDK ||
+            !Build.MANUFACTURER.equals("samsung", ignoreCase = true)
+        ) return false
+        return showOneUiNowBarGuide(
+            Build.VERSION.SDK_INT, Build.MANUFACTURER, Build.DISPLAY, Build.FINGERPRINT,
+            hasOneUiFeature = context.packageManager.hasSystemFeature("com.samsung.feature.samsung_experience_mobile") ||
+                context.packageManager.hasSystemFeature("com.samsung.feature.samsung_experience_mobile_lite"),
+        )
+    }
+
+    internal fun showOneUiNowBarGuide(
+        sdk: Int,
+        manufacturer: String,
+        display: String,
+        fingerprint: String,
+        hasOneUiFeature: Boolean,
+    ): Boolean {
+        if (sdk < MIN_LIVE_UPDATES_SDK || !manufacturer.equals("samsung", ignoreCase = true)) return false
+        val build = "$display $fingerprint".lowercase()
+        if (CUSTOM_AOSP_MARKERS.any { it in build }) return false
+        return hasOneUiFeature || fingerprint.startsWith("samsung/", ignoreCase = true)
+    }
+
     fun resolveSupportTier(context: Context): LiveUpdatesSupportTier {
         val hasOplusMarker = isOplusRom(context)
         val hasMiuiOrHyperOsMarker = readSystemProperty("ro.mi.os.version.name").isNotEmpty() ||
@@ -254,7 +279,7 @@ object LiveUpdatesDevicePolicy {
     ): Boolean {
         if (sdkInt < MIN_LIVE_UPDATES_SDK) return false
         return when (mode) {
-            LiveUpdatesMode.AUTO -> tier == LiveUpdatesSupportTier.VERIFIED
+            LiveUpdatesMode.AUTO -> tier != LiveUpdatesSupportTier.UNSUPPORTED
             LiveUpdatesMode.FORCE_ENABLE -> true
             LiveUpdatesMode.CLASSIC_ONLY -> false
         }

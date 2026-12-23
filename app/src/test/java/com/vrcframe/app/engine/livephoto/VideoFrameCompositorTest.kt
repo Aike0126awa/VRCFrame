@@ -111,4 +111,16 @@ class VideoFrameCompositorTest {
         assertEquals(1920 to 1080, VideoFrameCompositor.computeVisualDimensions(1920, 1080, 180))
         assertEquals(1080 to 1920, VideoFrameCompositor.computeVisualDimensions(1920, 1080, 270))
     }
+
+    @Test
+    fun nativeCanvasKeepsHighResolutionAndNonAlignedTracks() {
+        for ((w, h) in listOf(2880 to 3840, 1116 to 1488, 1752 to 984, 1296 to 1728)) {
+            val cover = FrameLayoutSpec.calculate(w, h)
+            val video = VideoFrameCompositor.sourceSizeSpec(w, h, cover)
+            assertEquals(w, video.outputCanvasWidth)
+            assertEquals(h, video.outputCanvasHeight)
+            assertEquals(video.placement.scaleX, video.placement.scaleY, 0.00001f)
+            assertTrue(video.placement.scaleY + video.placement.translateY <= 1f)
+        }
+    }
 }

@@ -80,14 +80,19 @@
     <string name="settings_live_mode_classic">經典通知</string>
     <string name="settings_live_tier_below_a16">目前系統低於 Android 16，不支援 Live Updates，將自動使用經典靜音進度通知。</string>
     <string name="settings_live_tier_verified">目前裝置已實機驗證支援 ColorOS 流體雲 / Live Updates，自動模式將啟用進度膠囊與兩段式進度。</string>
-    <string name="settings_live_tier_native_unverified">目前系統原生支援 Android 16 Live Updates 但未經實測，自動模式預設降級為經典靜音進度通知；可切換為「強制開啟（實驗性）」嘗試體驗。</string>
-    <string name="settings_live_tier_unsupported">目前系統屬於已知未適配原生 Live Updates 的客製化系統，自動模式將降級為經典靜音進度通知。</string>
+    <string name="settings_live_tier_native_unverified">自動模式會在權限允許時要求 Live Updates，顯示位置由系統決定。</string>
+    <string name="settings_live_tier_unsupported">此系統預設使用一般通知。「強制開啟」可嘗試 Android 16 標準介面，仍受系統限制。</string>
     <string name="settings_live_perm_notif_missing_title">尚未授予通知權限</string>
     <string name="settings_live_perm_notif_missing_desc">請先授予通知權限，才能顯示背景進度通知與即時更新膠囊。</string>
     <string name="settings_live_perm_label">即時更新 / 流體雲權限</string>
     <string name="settings_live_perm_enabled">已開啟</string>
     <string name="settings_live_perm_disabled_title">即時更新權限未開啟</string>
     <string name="settings_live_perm_disabled_desc">請前往系統通知設定開啟「即時更新 / 流體雲即時活動」，未開啟時將自動降級為經典靜音進度通知。</string>
+    <string name="now_bar_title">Now Bar 找不到 VRCFrame？</string>
+    <string name="now_bar_steps">前往「設定 → 開發人員選項」，開啟「Live notifications for all apps」（允許所有應用程式使用即時通知）。部分版本的開關位於「更多設定」。\n\n如找不到「開發人員選項」，請前往「設定 → 關於手機 → 軟件資訊」，連續輕觸「版本號碼」7 次。</string>
+    <string name="now_bar_note">此選項會影響所有應用程式，可自行決定是否開啟。部分 One UI 版本未必提供此選項。毋須開啟 USB 偵錯。測試時請選擇「自動」模式，開啟自動加框並拍照，再查看上方的檢查結果。</string>
+    <string name="now_bar_open">開啟開發人員選項</string>
+    <string name="now_bar_manual">請手動前往「設定 → 開發人員選項」。</string>
     <string name="settings_banner_button">橫幅通知設定</string>
 
     <string name="settings_language_card_title">語言與浮水印文字</string>
@@ -139,7 +144,7 @@
     <string name="dialog_overlay_title">開啟懸浮視窗權限（選填）</string>
     <string name="dialog_overlay_body">授予懸浮視窗權限後，開啟背景自動監聽時會在螢幕邊緣顯示極小狀態浮標，可防止系統凍結背景程序。</string>
     <string name="dialog_native_unverified_title">關於即時更新（Live Updates）</string>
-    <string name="dialog_native_unverified_body">目前系統原生支援 Android 16 Live Updates 但未經實測，因此預設關閉。您可於設定中強制開啟，無論能否正常使用都歡迎提交 Issue 告知我們！</string>
+    <string name="dialog_native_unverified_body">自動模式會為背景加框要求即時更新。此裝置尚未經過實測，拍照後可在設定中查看最近一次的檢查結果。</string>
     <string name="snackbar_promoted_prompt">請前往系統通知設定開啟「即時更新 / 流體雲即時活動」</string>
 
     <!-- Notifications & Channels -->
@@ -157,4 +162,18 @@
     <string name="notif_complete_tap_view">點擊檢視相片</string>
     <string name="notif_complete_saved_dir">已儲存至 Pictures/VRCFrame</string>
     <string name="notif_failed_title">VRCFrame 自動加框失敗</string>
+    <string name="settings_back">返回</string>
+    <string name="settings_frame_group">加框與匯出</string>
+    <string name="settings_system_group">背景執行與權限</string>
+    <string name="settings_monitor">背景執行</string>
+    <string name="settings_defaults_summary">拍攝者、日期與位置</string>
+    <string name="settings_languages">語言</string>
+    <string name="settings_quality_summary">JPEG 質素 %1$d%%</string>
+    <string name="live_result_none">本次執行尚無檢查結果。開啟自動加框並拍照後可在此查看。</string>
+    <string name="live_result_promoted">最近檢查：系統已提升通知，實際顯示位置由系統決定。</string>
+    <string name="live_result_standard">最近檢查：系統仍以一般通知顯示。</string>
+    <string name="live_result_permission">最近檢查：系統未允許傳送即時更新通知。</string>
+    <string name="live_result_structure">最近檢查：通知不符合系統的即時更新格式要求。</string>
+    <string name="live_result_failed">最近檢查：即時更新要求失敗。</string>
+    <string name="live_result_unknown">最近檢查：無法讀取目前的進度通知。</string>
 </resources>

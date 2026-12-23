@@ -13,6 +13,7 @@ object JpegSegmentParser {
     private val XMP_STANDARD_HEADER = "http://ns.adobe.com/xap/1.0/\u0000".toByteArray(Charsets.US_ASCII)
     private val FTYP_MAGIC = byteArrayOf('f'.code.toByte(), 't'.code.toByte(), 'y'.code.toByte(), 'p'.code.toByte())
     private val SAMSUNG_MOTION_PHOTO_DATA = "MotionPhoto_Data".toByteArray(Charsets.US_ASCII)
+    private val SAMSUNG_AUTO_PLAY = "MotionPhoto_AutoPlay".toByteArray(Charsets.US_ASCII)
     private val SAMSUNG_SEFT_MAGIC = "SEFT".toByteArray(Charsets.US_ASCII)
     private val HUAWEI_LIVE_REGEX = Regex("LIVE_(\\d+)\\s*$")
 
@@ -32,6 +33,8 @@ object JpegSegmentParser {
         val mp4BoxEndOffset: Int?,
         val vendorFormat: LivePhotoVendorFormat = LivePhotoVendorFormat.NONE,
         val huaweiHonorTrailerPrefix: String? = null,
+        val hasHonorExtInfo: Boolean = false,
+        val samsungAutoPlay: IntRange? = null,
     )
 
     /**
@@ -149,12 +152,25 @@ object JpegSegmentParser {
             mp4BoxEndOffset = mp4End,
             vendorFormat = vendorFormat,
             huaweiHonorTrailerPrefix = huaweiTrailerPrefix,
+            samsungAutoPlay = samsungDataStart?.let { findSamsungPreview(bytes, eoiEnd, it) },
+            hasHonorExtInfo = huaweiTrailerPrefix != null && mp4Start != null &&
+                MotionEnvelope.hasHonorHeader(bytes, mp4Start),
         )
+    }
+
+    private fun findSamsungPreview(bytes: ByteArray, from: Int, main: Int): IntRange? {
+        val marker = indexOfBytes(bytes, SAMSUNG_AUTO_PLAY, from)
+        if (marker < 0) return null
+        val start = marker + SAMSUNG_AUTO_PLAY.size
+        if (start >= main || !isValidFtypBoxAt(bytes, start)) return null
+        val end = computeCleanIsoBmffEnd(bytes, start)
+        if (end > main - SAMSUNG_MOTION_PHOTO_DATA.size || end - start <= 32) return null
+        return start until end
     }
 
     /**
      * Locates Samsung One UI's full-resolution `MotionPhoto_Data` MP4 box after [searchFrom],
-     * avoiding false matches on the smaller `MotionPhoto_AutoPlay` clip that precedes it.
+     * avoiding false matches on the shorter `MotionPhoto_AutoPlay` clip that precedes it.
      */
     private fun findSamsungMotionPhotoDataMp4Start(bytes: ByteArray, searchFrom: Int): Int? {
         val markerPos = indexOfBytes(bytes, SAMSUNG_MOTION_PHOTO_DATA, searchFrom.coerceAtLeast(0))
