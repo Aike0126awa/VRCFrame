@@ -13,6 +13,7 @@ enum class LiveUpdatesSupportTier {
 
     /** Below Android 16, or known incompatible / proprietary live-window ROM (e.g. HyperOS / MIUI). */
     UNSUPPORTED,
+    ONE_UI_CLASSIC,
 }
 
 /**
@@ -174,31 +175,6 @@ object LiveUpdatesDevicePolicy {
         return true
     }
 
-    /** UI hint only. This does not change the promotion policy or require a Samsung SDK. */
-    fun showOneUiNowBarGuide(context: Context): Boolean {
-        if (Build.VERSION.SDK_INT < MIN_LIVE_UPDATES_SDK ||
-            !Build.MANUFACTURER.equals("samsung", ignoreCase = true)
-        ) return false
-        return showOneUiNowBarGuide(
-            Build.VERSION.SDK_INT, Build.MANUFACTURER, Build.DISPLAY, Build.FINGERPRINT,
-            hasOneUiFeature = context.packageManager.hasSystemFeature("com.samsung.feature.samsung_experience_mobile") ||
-                context.packageManager.hasSystemFeature("com.samsung.feature.samsung_experience_mobile_lite"),
-        )
-    }
-
-    internal fun showOneUiNowBarGuide(
-        sdk: Int,
-        manufacturer: String,
-        display: String,
-        fingerprint: String,
-        hasOneUiFeature: Boolean,
-    ): Boolean {
-        if (sdk < MIN_LIVE_UPDATES_SDK || !manufacturer.equals("samsung", ignoreCase = true)) return false
-        val build = "$display $fingerprint".lowercase()
-        if (CUSTOM_AOSP_MARKERS.any { it in build }) return false
-        return hasOneUiFeature || fingerprint.startsWith("samsung/", ignoreCase = true)
-    }
-
     fun resolveSupportTier(context: Context): LiveUpdatesSupportTier {
         val hasOplusMarker = isOplusRom(context)
         val hasMiuiOrHyperOsMarker = readSystemProperty("ro.mi.os.version.name").isNotEmpty() ||
@@ -232,6 +208,10 @@ object LiveUpdatesDevicePolicy {
         val brd = brand.trim().lowercase()
         val disp = display.trim().lowercase()
         val fp = fingerprint.trim().lowercase()
+
+        if (mfr == "samsung" && CUSTOM_AOSP_MARKERS.none { it in disp || it in fp }) {
+            return LiveUpdatesSupportTier.ONE_UI_CLASSIC
+        }
 
         // Known incompatible / proprietary live-window systems (Xiaomi HyperOS / MIUI, etc.)
         val isXiaomiFamily = mfr in XIAOMI_BRANDS ||
@@ -268,7 +248,7 @@ object LiveUpdatesDevicePolicy {
             }
         }
 
-        // Remaining Android 16+ devices (Google Pixel, Samsung One UI 8+, AOSP/near-stock, etc.)
+        // Remaining Android 16+ devices (Google Pixel, AOSP/near-stock, etc.)
         return LiveUpdatesSupportTier.NATIVE_UNVERIFIED
     }
 
@@ -278,12 +258,16 @@ object LiveUpdatesDevicePolicy {
         sdkInt: Int = Build.VERSION.SDK_INT,
     ): Boolean {
         if (sdkInt < MIN_LIVE_UPDATES_SDK) return false
+        if (tier == LiveUpdatesSupportTier.ONE_UI_CLASSIC) return false
         return when (mode) {
             LiveUpdatesMode.AUTO -> tier != LiveUpdatesSupportTier.UNSUPPORTED
             LiveUpdatesMode.FORCE_ENABLE -> true
             LiveUpdatesMode.CLASSIC_ONLY -> false
         }
     }
+
+    internal fun expireCompletion(tier: LiveUpdatesSupportTier, promoted: Boolean): Boolean =
+        tier == LiveUpdatesSupportTier.VERIFIED || promoted
 
     fun shouldPromptForPromotedNotificationPermission(
         tier: LiveUpdatesSupportTier,

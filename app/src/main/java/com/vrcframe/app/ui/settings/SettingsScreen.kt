@@ -2,10 +2,7 @@
 
 package com.vrcframe.app.ui.settings
 
-import android.content.Intent
 import android.os.Build
-import android.provider.Settings
-import android.widget.Toast
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -56,7 +53,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -420,7 +416,7 @@ private fun LiveSettings(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            FlowRow(
+            if (liveUpdatesTier != LiveUpdatesSupportTier.ONE_UI_CLASSIC) FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
@@ -437,6 +433,7 @@ private fun LiveSettings(
             val tierStatusRes = when {
                 Build.VERSION.SDK_INT < LiveUpdatesDevicePolicy.MIN_LIVE_UPDATES_SDK ->
                     R.string.settings_live_tier_below_a16
+                liveUpdatesTier == LiveUpdatesSupportTier.ONE_UI_CLASSIC -> R.string.one_ui_classic
                 liveUpdatesTier == LiveUpdatesSupportTier.VERIFIED ->
                     R.string.settings_live_tier_verified
                 liveUpdatesTier == LiveUpdatesSupportTier.NATIVE_UNVERIFIED ->
@@ -521,11 +518,6 @@ private fun LiveSettings(
                 }
             }
 
-            val context = LocalContext.current
-            if (remember(context) { LiveUpdatesDevicePolicy.showOneUiNowBarGuide(context) }) {
-                OneUiNowBarGuide()
-            }
-
             HorizontalDivider()
 
             OutlinedButton(
@@ -533,33 +525,6 @@ private fun LiveSettings(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(stringResource(R.string.settings_banner_button))
-            }
-        }
-    }
-}
-
-@Composable
-private fun OneUiNowBarGuide() {
-    val context = LocalContext.current
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.secondaryContainer,
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Text(stringResource(R.string.now_bar_title), style = MaterialTheme.typography.titleMedium)
-            Text(stringResource(R.string.now_bar_steps), style = MaterialTheme.typography.bodyMedium)
-            Text(stringResource(R.string.now_bar_note), style = MaterialTheme.typography.bodySmall)
-            FilledTonalButton(onClick = {
-                val opened = runCatching {
-                    context.startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
-                }.isSuccess
-                if (!opened) Toast.makeText(context, R.string.now_bar_manual, Toast.LENGTH_LONG).show()
-            }) {
-                Text(stringResource(R.string.now_bar_open))
             }
         }
     }

@@ -88,11 +88,8 @@
     <string name="settings_live_perm_enabled">已開啟</string>
     <string name="settings_live_perm_disabled_title">即時更新權限未開啟</string>
     <string name="settings_live_perm_disabled_desc">請前往系統通知設定開啟「即時更新 / 流體雲即時活動」，未開啟時將自動降級為經典靜音進度通知。</string>
-    <string name="now_bar_title">Now Bar 找不到 VRCFrame？</string>
-    <string name="now_bar_steps">前往「設定 → 開發人員選項」，開啟「Live notifications for all apps」（允許所有應用程式使用即時通知）。部分版本的開關位於「更多設定」。\n\n如找不到「開發人員選項」，請前往「設定 → 關於手機 → 軟件資訊」，連續輕觸「版本號碼」7 次。</string>
-    <string name="now_bar_note">此選項會影響所有應用程式，可自行決定是否開啟。部分 One UI 版本未必提供此選項。毋須開啟 USB 偵錯。測試時請選擇「自動」模式，開啟自動加框並拍照，再查看上方的檢查結果。</string>
-    <string name="now_bar_open">開啟開發人員選項</string>
-    <string name="now_bar_manual">請手動前往「設定 → 開發人員選項」。</string>
+    <string name="one_ui_classic">One UI 暫不支援 VRCFrame 即時通知，使用一般通知。</string>
+    <string name="notif_ready">自動加框已就緒</string>
     <string name="settings_banner_button">橫幅通知設定</string>
 
     <string name="settings_language_card_title">語言與浮水印文字</string>

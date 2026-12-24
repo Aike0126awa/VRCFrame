@@ -88,11 +88,8 @@
     <string name="settings_live_perm_enabled">已开启</string>
     <string name="settings_live_perm_disabled_title">实况窗权限未开启</string>
     <string name="settings_live_perm_disabled_desc">请前往系统通知设置开启「实况窗 / 流体云实时活动」，未开启时将自动降级为经典静音进度通知。</string>
-    <string name="now_bar_title">Now Bar 中找不到 VRCFrame？</string>
-    <string name="now_bar_steps">进入「设置 → 开发者选项」，开启「Live notifications for all apps」（允许所有应用使用实时通知）。部分版本将此开关放在「更多设置」中。\n\n如果没有「开发者选项」，请进入「设置 → 关于手机 → 软件信息」，连续点按 7 次「编译编号」。</string>
-    <string name="now_bar_note">此开关为可选项，会影响所有应用，部分 One UI 版本可能不提供。无需开启 USB 调试。测试时请选择「自动」模式，开启自动加框并拍照，再查看上方检测结果。</string>
-    <string name="now_bar_open">打开开发者选项</string>
-    <string name="now_bar_manual">请手动进入「设置 → 开发者选项」。</string>
+    <string name="one_ui_classic">One UI 暂不支持 VRCFrame 实况窗，使用标准通知。</string>
+    <string name="notif_ready">自动加框已就绪</string>
     <string name="settings_banner_button">横幅通知设置</string>
 
     <string name="settings_language_card_title">语言与水印文字</string>

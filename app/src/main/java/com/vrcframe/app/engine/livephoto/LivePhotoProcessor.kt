@@ -93,6 +93,9 @@ object LivePhotoProcessor {
             )
         }
 
+        val vivo = if (xmpInfo.vivoAttributes.isNotEmpty()) {
+            VivoMotion.read(sourceBytes, parsed.primaryJpegEndOffset, mp4Start, mp4End)
+        } else null
         val cacheDir = context.cacheDir
         val inputMp4File = File.createTempFile("vrc_live_in_", ".mp4", cacheDir)
         val outputMp4File = File.createTempFile("vrc_live_out_", ".mp4", cacheDir)
@@ -108,7 +111,7 @@ object LivePhotoProcessor {
             onProgress?.invoke(15, "正在拆包实况照片...", true)
             withContext(Dispatchers.IO) {
                 FileOutputStream(inputMp4File).use { fos ->
-                    fos.write(sourceBytes, mp4Start, mp4End - mp4Start)
+                    fos.write(sourceBytes, mp4Start, mp4End - mp4Start - (vivo?.trailer?.size ?: 0))
                     fos.flush()
                     fos.fd.sync()
                 }
@@ -118,19 +121,20 @@ object LivePhotoProcessor {
             onStageChange?.invoke("正在绘制实况静态封面...")
             onProgress?.invoke(30, "正在渲染实况静图相框...", true)
             val coverSpec = withContext(Dispatchers.IO) {
-                val rawCover = BitmapFactory.decodeByteArray(
-                    sourceBytes,
-                    0,
-                    parsed.primaryJpegEndOffset,
-                    BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.ARGB_8888 },
-                ) ?: throw IllegalStateException("无法解码实况主图")
-
-                coverSourceBitmap = FrameRenderer.applyExifOrientation(rawCover, metadata.orientation)
-                val spec = FrameLayoutSpec.calculate(
-                    coverSourceBitmap!!.width,
-                    coverSourceBitmap!!.height,
-                )
-                framedCoverBitmap = FrameRenderer.renderStaticFramedBitmap(coverSourceBitmap!!, params)
+                val end = parsed.primaryJpegEndOffset
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeByteArray(sourceBytes, 0, end, bounds)
+                val spec: FrameLayoutSpec
+                if (metadata.orientation in 0..1 && bounds.outWidth.toLong() * bounds.outHeight > 20_000_000) {
+                    spec = FrameLayoutSpec.calculate(bounds.outWidth, bounds.outHeight)
+                    framedCoverBitmap = FrameRenderer.renderLargeCover(sourceBytes, end, spec, params)
+                } else {
+                    val raw = checkNotNull(BitmapFactory.decodeByteArray(sourceBytes, 0, end))
+                    val cover = FrameRenderer.applyExifOrientation(raw, metadata.orientation)
+                    coverSourceBitmap = cover
+                    spec = FrameLayoutSpec.calculate(cover.width, cover.height)
+                    framedCoverBitmap = FrameRenderer.renderStaticFramedBitmap(cover, params, spec)
+                }
 
                 FileOutputStream(coverJpegFile).use { fos ->
                     val ok = framedCoverBitmap!!.compress(
@@ -196,6 +200,7 @@ object LivePhotoProcessor {
             onStageChange?.invoke("正在回封实况元数据并保存...")
             onProgress?.invoke(95, "正在重封装并写入相册...", true)
             val result = withContext(Dispatchers.IO) {
+                if (vivo != null) VivoMotion.restoreMetadata(inputMp4File, outputMp4File)
                 val newMp4Length = outputMp4File.length()
                 if (newMp4Length <= 0L) {
                     throw IllegalStateException("合成后的实况视频为空")
@@ -203,7 +208,7 @@ object LivePhotoProcessor {
 
                 val coverBytes = coverJpegFile.readBytes()
                 val map = FramedGainMap.render(sourceBytes.inputStream(), metadata.orientation, coverSpec)
-                val envelope = MotionEnvelope.build(parsed, newMp4Length, autoPlay)
+                val envelope = vivo ?: MotionEnvelope.build(parsed, newMp4Length, autoPlay)
                 val xml = LivePhotoXmpCodec.buildRemuxedXmp(
                     original = xmpInfo,
                     newMp4LengthBytes = newMp4Length,

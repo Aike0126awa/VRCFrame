@@ -113,14 +113,48 @@ class VideoFrameCompositorTest {
     }
 
     @Test
-    fun nativeCanvasKeepsHighResolutionAndNonAlignedTracks() {
-        for ((w, h) in listOf(2880 to 3840, 1116 to 1488, 1752 to 984, 1296 to 1728)) {
+    fun highResolutionKeepsLongEdgeAndOriginalFrameProportions() {
+        for ((w, h) in listOf(2880 to 3840, 4320 to 7680, 3840 to 2160)) {
             val cover = FrameLayoutSpec.calculate(w, h)
-            val video = VideoFrameCompositor.sourceSizeSpec(w, h, cover)
-            assertEquals(w, video.outputCanvasWidth)
-            assertEquals(h, video.outputCanvasHeight)
-            assertEquals(video.placement.scaleX, video.placement.scaleY, 0.00001f)
-            assertTrue(video.placement.scaleY + video.placement.translateY <= 1f)
+            val video = VideoFrameCompositor.computeCompositionSpec(w, h, cover)
+            assertEquals(maxOf(w, h), maxOf(video.outputCanvasWidth, video.outputCanvasHeight))
+            assertEquals(cover.canvasWidth.toFloat() / cover.canvasHeight,
+                video.outputCanvasWidth.toFloat() / video.outputCanvasHeight, 0.01f)
+        }
+    }
+
+    @Test
+    fun colorOsRestoresPre121FrameAndVideoDimensions() {
+        fun verify(w: Int, h: Int, track: VideoFrameCompositor.VideoTrackInfo,
+                   coverSize: Pair<Int, Int>, videoSize: Pair<Int, Int>) {
+            val cover = FrameLayoutSpec.calculate(w, h)
+            assertEquals(coverSize, cover.canvasWidth to cover.canvasHeight)
+            val video = VideoFrameCompositor.computeCompositionSpec(track.visualWidth, track.visualHeight, cover)
+            assertEquals(videoSize, video.outputCanvasWidth to video.outputCanvasHeight)
+            assertEquals(cover.marginLeft / cover.canvasWidth.toFloat(),
+                (1f - video.placement.scaleX) / 2f, 0.00001f)
+        }
+        verify(3072, 4096, VideoFrameCompositor.VideoTrackInfo(1296, 1728, 270),
+            3348 to 5002, 1408 to 2112)
+        verify(4096, 2304, VideoFrameCompositor.VideoTrackInfo(1920, 1080, 0),
+            4366 to 3073, 2048 to 1440)
+    }
+
+    @Test
+    fun allCoversAndVideoShareNormalizedPhotoBounds() {
+        for ((w, h) in listOf(1920 to 1080, 1080 to 1920, 1296 to 1728,
+                4320 to 7680, 2880 to 3840, 1440 to 1920, 1752 to 984)) {
+            val cover = FrameLayoutSpec.calculate(w * 2, h * 2)
+            val video = VideoFrameCompositor.computeCompositionSpec(w, h, cover)
+            val cw = cover.canvasWidth.toFloat()
+            val ch = cover.canvasHeight.toFloat()
+            assertEquals(cw / ch, video.outputCanvasWidth.toFloat() / video.outputCanvasHeight, 0.02f)
+            val (left, top) = video.placement.mapNdcPoint(-1f, 1f)
+            val (right, bottom) = video.placement.mapNdcPoint(1f, -1f)
+            assertEquals(canvasXToNdc(cover.marginLeft.toFloat(), cover.canvasWidth), left, 0.0005f)
+            assertEquals(canvasYToNdc(cover.marginTop.toFloat(), cover.canvasHeight), top, 0.0005f)
+            assertEquals(canvasXToNdc(cw - cover.marginRight, cover.canvasWidth), right, 0.0005f)
+            assertEquals(canvasYToNdc(ch - cover.marginBottom, cover.canvasHeight), bottom, 0.0005f)
         }
     }
 }

@@ -127,7 +127,7 @@ object JpegSegmentParser {
         val mp4Start = samsungDataStart
             ?: findXmpGuidedMp4Start(bytes, eoiEnd, xmpInfo)
             ?: findMp4FtypStart(bytes, eoiEnd)
-        val mp4End = mp4Start?.let { computeCleanIsoBmffEnd(bytes, it) }
+        val mp4End = mp4Start?.let { computeCleanIsoBmffEnd(bytes, it, xmpInfo.opCameraVideoLength) }
 
         val huaweiTrailerPrefix = if (mp4End != null && mp4End < bytes.size) {
             extractHuaweiHonorTrailerPrefix(bytes, mp4End)
@@ -212,7 +212,12 @@ object JpegSegmentParser {
             return false
         }
         val boxSize = readUInt32BE(bytes, offset)
-        return boxSize in 16L..128L && (offset + boxSize) <= bytes.size
+        if (boxSize !in 16L..128L || offset + boxSize > bytes.size) return false
+        // HyperOS embeds a HEIC edit source after the JPEG/R gain map.
+        return when (String(bytes, offset + 8, 4, Charsets.US_ASCII)) {
+            "heic", "heix", "hevc", "hevx", "mif1", "msf1", "avif", "avis" -> false
+            else -> true
+        }
     }
 
     private fun hasSamsungSeftTail(bytes: ByteArray): Boolean {
@@ -264,8 +269,7 @@ object JpegSegmentParser {
                 bytes[i + 2] == FTYP_MAGIC[2] &&
                 bytes[i + 3] == FTYP_MAGIC[3]
             ) {
-                val boxSize = readUInt32BE(bytes, i - 4)
-                if (boxSize in 16L..128L && (i - 4 + boxSize) <= bytes.size) {
+                if (isValidFtypBoxAt(bytes, i - 4)) {
                     return i - 4
                 }
             }
@@ -278,10 +282,16 @@ object JpegSegmentParser {
      * Walks valid top-level ISO BMFF boxes from [mp4Start] to find the end of the standard MP4
      * container, excluding proprietary trailing metadata (such as ColorOS 17's post-mdat blob).
      */
-    fun computeCleanIsoBmffEnd(bytes: ByteArray, mp4Start: Int): Int {
+    fun computeCleanIsoBmffEnd(bytes: ByteArray, mp4Start: Int, opVideoLength: Long? = null): Int {
         var pos = mp4Start.toLong()
         val total = bytes.size.toLong()
         while (pos + 8L <= total) {
+            // Some ColorOS trailers start with a size and "common", which otherwise
+            // looks like a valid comm box. Only stop at a verified top-level boundary.
+            if (pos - mp4Start == opVideoLength && pos + 10 <= total &&
+                startsWith(bytes, pos.toInt() + 4, "common".toByteArray()) &&
+                startsWith(bytes, bytes.size - 8, "jxrs".toByteArray())
+            ) break
             val size32 = readUInt32BE(bytes, pos.toInt())
             val typeOk = isValidAsciiFourCC(bytes, pos.toInt() + 4)
             if (!typeOk) break

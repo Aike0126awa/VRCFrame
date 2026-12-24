@@ -14,6 +14,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.os.FileObserver
+import android.hardware.camera2.CameraManager
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -73,6 +74,27 @@ class CameraMonitorService : Service() {
     private var consumerJob: Job? = null
     private var monitorStartSec: Long = 0L
 
+    private val cameraManager by lazy { getSystemService(CameraManager::class.java) }
+    private var watchingCamera = false
+    private val available = mutableSetOf<String>()
+    private val busy = mutableSetOf<String>()
+    private val closeReady = Runnable { AutoWatermarkProgressNotifier.cancelReady(this) }
+    private val cameraCallback = object : CameraManager.AvailabilityCallback() {
+        override fun onCameraAvailable(cameraId: String) {
+            available.add(cameraId)
+            if (busy.remove(cameraId) && busy.isEmpty()) mainHandler.postDelayed(closeReady, 500)
+        }
+
+        override fun onCameraUnavailable(cameraId: String) {
+            // Ignore initial unavailable states and concurrent physical cameras.
+            if (!watchingCamera || !available.remove(cameraId)) return
+            if (busy.add(cameraId) && busy.size == 1) {
+                mainHandler.removeCallbacks(closeReady)
+                runCatching { AutoWatermarkProgressNotifier.cameraOpened(this@CameraMonitorService) }
+            }
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         settingsRepository = SettingsRepository(applicationContext)
@@ -100,6 +122,10 @@ class CameraMonitorService : Service() {
         }
 
         promoteToForeground()
+        if (!watchingCamera) runCatching {
+            cameraManager?.registerAvailabilityCallback(cameraCallback, mainHandler)
+            watchingCamera = true
+        }.onFailure { Log.w(WATCH_TAG, "Camera availability unavailable", it) }
         registerCameraObserver()
         startCameraFileObserver()
 
@@ -116,6 +142,10 @@ class CameraMonitorService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        if (watchingCamera) cameraManager?.unregisterAvailabilityCallback(cameraCallback)
+        watchingCamera = false
+        mainHandler.removeCallbacks(closeReady)
+        closeReady.run()
         if (activeInstance === this) activeInstance = null
         mainHandler.post { overlayBubble.hide() }
         unregisterCameraObserver()

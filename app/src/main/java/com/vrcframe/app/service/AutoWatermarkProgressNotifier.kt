@@ -56,6 +56,8 @@ object AutoWatermarkProgressNotifier {
     private var inspection: Job? = null
 
     private val lock = Any()
+    private val classicBatch = ClassicNotificationBatch()
+    private var lastStage: String? = null
     private var generation = 0L
     private var lastPostedPercent = -100
     private var lastPostedAtMs = 0L
@@ -78,6 +80,7 @@ object AutoWatermarkProgressNotifier {
 
     fun resetThrottle() {
         synchronized(lock) {
+            lastStage = null
             lastPostedPercent = -100
             lastPostedAtMs = 0L
         }
@@ -103,10 +106,11 @@ object AutoWatermarkProgressNotifier {
             dismissJob?.cancel()
             dismissJob = null
 
-            val shouldSkip = !force &&
+            val shouldSkip = !force && stageText == lastStage &&
                 abs(clamped - lastPostedPercent) < MIN_PERCENT_DELTA &&
                 (now - lastPostedAtMs) < MIN_UPDATE_INTERVAL_MS
             if (shouldSkip) return
+            lastStage = stageText
             lastPostedPercent = clamped
             lastPostedAtMs = now
         }
@@ -146,6 +150,7 @@ object AutoWatermarkProgressNotifier {
         synchronized(lock) {
             dismissJob?.cancel()
             dismissJob = null
+            lastStage = null
             lastPostedPercent = 35
             lastPostedAtMs = SystemClock.elapsedRealtime()
         }
@@ -185,6 +190,7 @@ object AutoWatermarkProgressNotifier {
             myGen = generation
             dismissJob?.cancel()
             dismissJob = null
+            lastStage = null
             lastPostedPercent = -100
             lastPostedAtMs = 0L
         }
@@ -201,7 +207,7 @@ object AutoWatermarkProgressNotifier {
         }
         val viewPendingIntent = lastOutputUri?.let { buildViewImagePendingIntent(appContext, it) }
 
-        postProgressNotification(
+        val live = postProgressNotification(
             context = appContext,
             notificationManager = nm,
             title = title,
@@ -214,6 +220,7 @@ object AutoWatermarkProgressNotifier {
             timeoutMs = COMPLETE_TIMEOUT_MS,
         )
 
+        if (!live) return
         val job = notifierScope.launch {
             delay(COMPLETE_FALLBACK_CANCEL_MS)
             val shouldCancel = synchronized(lock) { generation == myGen }
@@ -251,14 +258,44 @@ object AutoWatermarkProgressNotifier {
         nm.notify(ERROR_NOTIFICATION_ID, errorNotification)
     }
 
+    private const val READY_ID = 8471
+
+    fun cancelReady(context: Context) {
+        context.getSystemService(NotificationManager::class.java)?.cancel(READY_ID)
+    }
+
+    fun cameraOpened(context: Context) {
+        if (synchronized(lock) { classicBatch.activeTag != null }) return
+        if (!hasNotificationPermission(context)) return
+        val tier = LiveUpdatesDevicePolicy.resolveSupportTier(context)
+        if (LiveUpdatesDevicePolicy.shouldUseLiveUpdates(tier, liveUpdatesMode) &&
+            canPostPromotedNotifications(context) &&
+            (tier == LiveUpdatesSupportTier.VERIFIED || lastResult.value !in
+                listOf(R.string.live_result_standard, R.string.live_result_failed, R.string.live_result_structure))
+        ) return
+        val notification = NotificationCompat.Builder(context, VrcFrameApp.CHANNEL_AUTO_WATERMARK_PROGRESS)
+            .setSmallIcon(R.drawable.ic_tile_watermark)
+            .setContentTitle(context.getString(R.string.notif_ready))
+            .setContentIntent(buildOpenAppPendingIntent(context))
+            .setAutoCancel(true)
+            .setTimeoutAfter(5000L)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .build()
+        context.getSystemService(NotificationManager::class.java)?.notify(READY_ID, notification)
+    }
+
     fun cancelProgress(context: Context) {
-        synchronized(lock) {
+        val tag = synchronized(lock) {
             dismissJob?.cancel()
             dismissJob = null
+            lastStage = null
             lastPostedPercent = -100
             lastPostedAtMs = 0L
+            classicBatch.cancel()
         }
-        context.getSystemService(NotificationManager::class.java)?.cancel(PROGRESS_NOTIFICATION_ID)
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        if (tag != null) manager.cancel(tag, PROGRESS_NOTIFICATION_ID)
+        manager.cancel(PROGRESS_NOTIFICATION_ID)
     }
 
     private fun buildOpenAppPendingIntent(context: Context): PendingIntent {
@@ -323,14 +360,28 @@ object AutoWatermarkProgressNotifier {
         twoStepLiveMode: Boolean,
         contentIntent: PendingIntent?,
         timeoutMs: Long,
-    ) {
+    ): Boolean {
         val tier = LiveUpdatesDevicePolicy.resolveSupportTier(context)
         val shouldAttemptLiveUpdates = LiveUpdatesDevicePolicy.shouldUseLiveUpdates(
             tier = tier,
             mode = liveUpdatesMode,
         )
         val allowed = shouldAttemptLiveUpdates && canPostPromotedNotifications(context)
-        if (allowed && Build.VERSION.SDK_INT >= LiveUpdatesDevicePolicy.MIN_LIVE_UPDATES_SDK) {
+        // A successful notify() does not imply promotion. Check the actual progress
+        // notification before deciding whether to expire the completion capsule.
+        val promoted = isCompleted && allowed && tier != LiveUpdatesSupportTier.VERIFIED &&
+            Build.VERSION.SDK_INT >= 36 && runCatching {
+                notificationManager.activeNotifications.any {
+                    it.id == PROGRESS_NOTIFICATION_ID && it.tag == null &&
+                        it.notification.flags and Notification.FLAG_PROMOTED_ONGOING != 0
+                }
+            }.getOrDefault(false)
+        val standardFinish = isCompleted && allowed && !LiveUpdatesDevicePolicy.expireCompletion(tier, promoted)
+        // Once a batch falls back, keep its identity even if promotion becomes available again.
+        val continuingClassic = synchronized(lock) { classicBatch.activeTag != null }
+        if (allowed && !standardFinish && !continuingClassic &&
+            Build.VERSION.SDK_INT >= LiveUpdatesDevicePolicy.MIN_LIVE_UPDATES_SDK
+        ) {
             val postedLiveUpdate = runCatching {
                 val liveNotification = buildLiveUpdatesNotification(
                     context = context,
@@ -347,7 +398,7 @@ object AutoWatermarkProgressNotifier {
             }.isSuccess
             if (postedLiveUpdate) {
                 inspectPromotion(notificationManager)
-                return
+                return true
             }
         }
 
@@ -355,23 +406,36 @@ object AutoWatermarkProgressNotifier {
             inspection?.cancel()
             inspection = null
             lastResult.value = when {
+                standardFinish -> R.string.live_result_standard
                 !shouldAttemptLiveUpdates -> null
                 !allowed -> R.string.live_result_permission
                 else -> R.string.live_result_failed
             }
         }
+        val post = synchronized(lock) { classicBatch.next(isCompleted) }
         val classicNotification = buildClassicProgressNotification(
             context = context,
             title = title,
             contentText = contentText,
             progress = progress,
             isCompleted = isCompleted,
+            silent = post.silentFromStart,
             contentIntent = contentIntent,
-            timeoutMs = timeoutMs,
+            timeoutMs = if (isCompleted) 0L else timeoutMs,
         )
         runCatching {
-            notificationManager.notify(PROGRESS_NOTIFICATION_ID, classicNotification)
+            if (!continuingClassic) {
+                cancelReady(context)
+                // Remove any untagged Live Update when falling back to classic.
+                if (shouldAttemptLiveUpdates) notificationManager.cancel(PROGRESS_NOTIFICATION_ID)
+            }
+            notificationManager.notify(post.tag, PROGRESS_NOTIFICATION_ID, classicNotification)
+        }.onFailure {
+            synchronized(lock) {
+                if (!continuingClassic && classicBatch.activeTag == post.tag) classicBatch.cancel()
+            }
         }
+        return false
     }
 
     private fun buildLiveUpdatesNotification(
@@ -429,6 +493,7 @@ object AutoWatermarkProgressNotifier {
         contentText: String,
         progress: Int,
         isCompleted: Boolean,
+        silent: Boolean,
         contentIntent: PendingIntent?,
         timeoutMs: Long,
     ): Notification {
@@ -441,7 +506,7 @@ object AutoWatermarkProgressNotifier {
             .setContentText(contentText)
             .setOngoing(!isCompleted)
             .setOnlyAlertOnce(true)
-            .setSilent(true)
+            .apply { if (silent) setSilent(true) }
             .setTimeoutAfter(timeoutMs)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
 

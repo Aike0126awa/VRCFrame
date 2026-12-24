@@ -72,13 +72,12 @@ data class VideoCompositionSpec(
     val outputCanvasWidth: Int,
     val outputCanvasHeight: Int,
     val placement: VideoPlacementTransform,
-    val fitFrame: Boolean = false,
 )
 
 object VideoFrameCompositor {
 
     private const val TAG = "VideoFrameCompositor"
-    private const val FALLBACK_CANVAS_EDGE = 2160
+    private const val LEGACY_CANVAS_EDGE = 2160
     private const val ALIGNMENT_PX = 16
     private const val SAMPLE_BUFFER_SIZE = 1024 * 1024 // 1 MB
 
@@ -98,22 +97,6 @@ object VideoFrameCompositor {
         }
     }
 
-    /** Preserve the exact upright track dimensions. Center the entire cover without stretching it. */
-    internal fun sourceSizeSpec(width: Int, height: Int, cover: FrameLayoutSpec): VideoCompositionSpec {
-        require(width > 0 && height > 0)
-        val scale = min(width.toFloat() / cover.canvasWidth, height.toFloat() / cover.canvasHeight)
-        return VideoCompositionSpec(
-            width, height, width, height,
-            VideoPlacementTransform(
-                cover.photoWidth * scale / width,
-                cover.photoHeight * scale / height,
-                (cover.marginLeft - cover.marginRight) * scale / width,
-                (cover.marginBottom - cover.marginTop) * scale / height,
-            ),
-            fitFrame = true,
-        )
-    }
-
     /**
      * Computes 16-pixel-aligned output video canvas dimensions matching [coverLayoutSpec]'s exact
      * aspect ratio, plus the OpenGL NDC (Y-up) transform placing the video inside the cutout.
@@ -122,7 +105,6 @@ object VideoFrameCompositor {
         visualVideoWidth: Int,
         visualVideoHeight: Int,
         coverLayoutSpec: FrameLayoutSpec,
-        maxCanvasEdge: Int = FALLBACK_CANVAS_EDGE,
     ): VideoCompositionSpec {
         require(visualVideoWidth > 0 && visualVideoHeight > 0) {
             "Video visual dimensions must be positive: ${visualVideoWidth}x${visualVideoHeight}"
@@ -137,11 +119,14 @@ object VideoFrameCompositor {
         var targetH = coverLayoutSpec.canvasHeight * photoScale
 
         val longest = max(targetW, targetH)
-        if (longest > maxCanvasEdge) {
-            val capScale = maxCanvasEdge.toFloat() / longest
-            targetW *= capScale
-            targetH *= capScale
-        }
+        // Use the 1.2.1-Pre frame for every source. High-resolution clips keep
+        // their long edge instead of inheriting the old 2160-pixel ceiling.
+        val sourceEdge = max(visualVideoWidth, visualVideoHeight)
+        val targetEdge = if (sourceEdge > LEGACY_CANVAS_EDGE) sourceEdge.toFloat()
+            else min(longest, LEGACY_CANVAS_EDGE.toFloat())
+        val canvasScale = targetEdge / longest
+        targetW *= canvasScale
+        targetH *= canvasScale
 
         val alignedW = alignTo16(targetW)
         val alignedH = alignTo16(targetH)
@@ -258,7 +243,10 @@ object VideoFrameCompositor {
             muxer.start()
             muxerStarted = true
 
-            val buffer = ByteBuffer.allocateDirect(maxInputSize)
+            // KEY_MAX_INPUT_SIZE can approach an uncompressed 8K frame. On API 28+
+            // allocate for compressed samples as they arrive, retaining one buffer.
+            val sizedSamples = android.os.Build.VERSION.SDK_INT >= 28
+            var buffer = ByteBuffer.allocateDirect(if (sizedSamples) SAMPLE_BUFFER_SIZE else maxInputSize)
             val bufferInfo = MediaCodec.BufferInfo()
             val lastPtsByTrack = HashMap<Int, Long>()
 
@@ -271,6 +259,13 @@ object VideoFrameCompositor {
                     continue
                 }
 
+                if (android.os.Build.VERSION.SDK_INT >= 28) {
+                    val bytes = extractor.sampleSize
+                    if (bytes > buffer.capacity()) {
+                        require(bytes <= inputMp4.length() && bytes <= Int.MAX_VALUE)
+                        buffer = ByteBuffer.allocateDirect(bytes.toInt())
+                    }
+                }
                 buffer.clear()
                 val sampleSize = extractor.readSampleData(buffer, 0)
                 if (sampleSize < 0) break
@@ -334,10 +329,11 @@ object VideoFrameCompositor {
 
             suspend fun encode(spec: VideoCompositionSpec, mime: String? = null) {
                 val overlay = withContext(Dispatchers.Default) {
+                    // Only the transparent overlay is subsampled, never the video surface.
+                    val divisor = if (max(spec.outputCanvasWidth, spec.outputCanvasHeight) > 4096) 2 else 1
                     FrameRenderer.renderVideoOverlayBitmap(
-                        spec.outputCanvasWidth, spec.outputCanvasHeight,
-                        coverLayoutSpec.photoWidth, coverLayoutSpec.photoHeight, params,
-                        fitFrame = spec.fitFrame,
+                        spec.outputCanvasWidth / divisor, spec.outputCanvasHeight / divisor,
+                        coverLayoutSpec, params,
                     )
                 }
                 try {
@@ -347,11 +343,13 @@ object VideoFrameCompositor {
                 }
             }
 
-            val width = trackInfo.visualWidth
-            val height = trackInfo.visualHeight
-            val native = sourceSizeSpec(width, height, coverLayoutSpec)
-            // A hardware decoder can support a larger frame than its matching encoder.
-            // Try the other common MP4 codec at native size before changing the canvas.
+            val spec = computeCompositionSpec(trackInfo.visualWidth, trackInfo.visualHeight, coverLayoutSpec)
+            if (max(trackInfo.visualWidth, trackInfo.visualHeight) <= LEGACY_CANVAS_EDGE) {
+                encode(spec)
+                return
+            }
+            val width = spec.outputCanvasWidth
+            val height = spec.outputCanvasHeight
             val alternate = if (sourceMime == MediaFormat.MIMETYPE_VIDEO_HEVC) {
                 MediaFormat.MIMETYPE_VIDEO_AVC
             } else {
@@ -359,17 +357,17 @@ object VideoFrameCompositor {
             }
             for (mime in listOf(sourceMime, alternate)) {
                 try {
-                    encode(native, mime)
+                    encode(spec, mime)
                     val encoded = withContext(Dispatchers.IO) { readVideoTrackInfo(outputMp4) }
                     if (encoded.visualWidth == width && encoded.visualHeight == height) return
                     Log.w(TAG, "$mime returned ${encoded.visualWidth}x${encoded.visualHeight} for ${width}x$height")
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (failure: RuntimeException) {
-                    Log.w(TAG, "Source-size export failed for $mime", failure)
+                    Log.w(TAG, "Framed export failed for $mime", failure)
                 }
             }
-            encode(computeCompositionSpec(width, height, coverLayoutSpec))
+            error("Cannot encode Motion Photo at ${width}x$height")
         } finally {
             sanitizedMp4.delete()
         }
@@ -395,7 +393,13 @@ object VideoFrameCompositor {
             val placementMatrix = compSpec.placement.toAndroidMatrix()
             val placementEffect = MatrixTransformation { _ -> placementMatrix }
 
-            val staticOverlay = BitmapOverlay.createStaticBitmapOverlay(overlayBitmap)
+            val staticOverlay = BitmapOverlay.createStaticBitmapOverlay(
+                overlayBitmap,
+                androidx.media3.effect.StaticOverlaySettings.Builder().setScale(
+                    compSpec.outputCanvasWidth.toFloat() / overlayBitmap.width,
+                    compSpec.outputCanvasHeight.toFloat() / overlayBitmap.height,
+                ).build(),
+            )
             val overlayEffect = OverlayEffect(listOf(staticOverlay))
 
             val videoEffects: List<Effect> = listOf(
@@ -426,7 +430,7 @@ object VideoFrameCompositor {
                 .apply { if (videoMime != null) setVideoMimeType(videoMime) }
                 .setEncoderFactory(
                     DefaultEncoderFactory.Builder(context)
-                        .setEnableFallback(!compSpec.fitFrame)
+                        .setEnableFallback(max(compSpec.visualInputWidth, compSpec.visualInputHeight) <= LEGACY_CANVAS_EDGE)
                         .build(),
                 )
                 .addListener(object : Transformer.Listener {

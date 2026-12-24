@@ -88,11 +88,8 @@
     <string name="settings_live_perm_enabled">Enabled</string>
     <string name="settings_live_perm_disabled_title">Live Updates permission disabled</string>
     <string name="settings_live_perm_disabled_desc">Enable Live Updates / Fluid Cloud in system notification settings, or it will fall back to classic silent notifications.</string>
-    <string name="now_bar_title">VRCFrame missing from Now Bar?</string>
-    <string name="now_bar_steps">In Settings → Developer options, turn on “Live notifications for all apps”. On some versions, look under More settings.\n\nIf Developer options is hidden, go to Settings → About phone → Software information and tap Build number 7 times.</string>
-    <string name="now_bar_note">This optional switch affects all apps. Some One UI versions omit it. No USB debugging is needed. To test, select Auto, enable auto-frame, take a photo and check the result above.</string>
-    <string name="now_bar_open">Open Developer options</string>
-    <string name="now_bar_manual">Open Settings → Developer options manually.</string>
+    <string name="one_ui_classic">One UI uses standard notifications. Now Bar is unavailable for VRCFrame.</string>
+    <string name="notif_ready">Auto-frame is ready</string>
     <string name="settings_banner_button">Banner Notification Settings</string>
 
     <string name="settings_language_card_title">Language &amp; Watermark</string>

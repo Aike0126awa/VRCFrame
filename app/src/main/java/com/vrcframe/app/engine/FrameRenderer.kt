@@ -27,11 +27,36 @@ object FrameRenderer {
     /**
      * Renders the complete Polaroid-style VRChat Prints framed bitmap at full resolution.
      */
+    @Suppress("DEPRECATION")
+    internal fun renderLargeCover(bytes: ByteArray, end: Int, spec: FrameLayoutSpec,
+                                  params: WatermarkRenderParams): Bitmap {
+        val decoder = requireNotNull(android.graphics.BitmapRegionDecoder.newInstance(bytes, 0, end, false))
+        try {
+            val out = Bitmap.createBitmap(spec.canvasWidth, spec.canvasHeight, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(out)
+            canvas.drawColor(COLOR_BACKGROUND)
+            for (y in 0 until spec.photoHeight step 512) {
+                val rect = android.graphics.Rect(0, y, spec.photoWidth, minOf(y + 512, spec.photoHeight))
+                val strip = requireNotNull(decoder.decodeRegion(rect, null))
+                try {
+                    rect.offset(spec.marginLeft, spec.marginTop)
+                    canvas.drawBitmap(strip, null, rect, null)
+                } finally {
+                    strip.recycle()
+                }
+            }
+            drawWatermarkDecorations(canvas, spec, params)
+            return out
+        } finally {
+            decoder.recycle()
+        }
+    }
+
     fun renderStaticFramedBitmap(
         sourcePhoto: Bitmap,
         params: WatermarkRenderParams,
+        spec: FrameLayoutSpec = FrameLayoutSpec.calculate(sourcePhoto.width, sourcePhoto.height),
     ): Bitmap {
-        val spec = FrameLayoutSpec.calculate(sourcePhoto.width, sourcePhoto.height)
         val profile = sourcePhoto.colorSpace
         val out = if (profile != null && profile.isWideGamut && profile.model == android.graphics.ColorSpace.Model.RGB) {
             Bitmap.createBitmap(spec.canvasWidth, spec.canvasHeight, Bitmap.Config.ARGB_8888, true, profile)
@@ -57,12 +82,9 @@ object FrameRenderer {
     fun renderVideoOverlayBitmap(
         targetCanvasWidth: Int,
         targetCanvasHeight: Int,
-        referencePhotoWidth: Int,
-        referencePhotoHeight: Int,
+        spec: FrameLayoutSpec,
         params: WatermarkRenderParams,
-        fitFrame: Boolean = false,
     ): Bitmap {
-        val spec = FrameLayoutSpec.calculate(referencePhotoWidth, referencePhotoHeight)
         val out = Bitmap.createBitmap(targetCanvasWidth, targetCanvasHeight, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
 
@@ -71,16 +93,7 @@ object FrameRenderer {
 
         canvas.drawColor(COLOR_BACKGROUND)
         canvas.save()
-        if (fitFrame) {
-            val scale = minOf(scaleX, scaleY)
-            canvas.translate(
-                (targetCanvasWidth - spec.canvasWidth * scale) * 0.5f,
-                (targetCanvasHeight - spec.canvasHeight * scale) * 0.5f,
-            )
-            canvas.scale(scale, scale)
-        } else {
-            canvas.scale(scaleX, scaleY)
-        }
+        canvas.scale(scaleX, scaleY)
 
         // Punch transparent hole where the video frame sits
         val clearPaint = Paint().apply {

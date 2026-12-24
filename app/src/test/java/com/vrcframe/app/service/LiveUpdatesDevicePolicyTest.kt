@@ -41,7 +41,7 @@ class LiveUpdatesDevicePolicyTest {
     }
 
     @Test
-    fun resolveSupportTier_pixelSamsungAospOnApi36_returnsNativeUnverified() {
+    fun resolveSupportTier_pixelAndAospNativeSamsungClassicOnApi36() {
         assertEquals(
             LiveUpdatesSupportTier.NATIVE_UNVERIFIED,
             LiveUpdatesDevicePolicy.resolveSupportTier(
@@ -52,7 +52,7 @@ class LiveUpdatesDevicePolicyTest {
             ),
         )
         assertEquals(
-            LiveUpdatesSupportTier.NATIVE_UNVERIFIED,
+            LiveUpdatesSupportTier.ONE_UI_CLASSIC,
             LiveUpdatesDevicePolicy.resolveSupportTier(
                 sdkInt = 36,
                 manufacturer = "samsung",
@@ -381,7 +381,7 @@ class LiveUpdatesDevicePolicyTest {
 
     @Test
     fun nativeDevicesAttemptPromotionOnlyOnAndroid16AndAbove() {
-        for (brand in listOf("Samsung", "Google", "Nothing")) {
+        for (brand in listOf("Google", "Nothing")) {
             for (sdk in listOf(35, 36, 37)) {
                 val tier = LiveUpdatesDevicePolicy.resolveSupportTier(sdk, brand, brand)
                 assertEquals("$brand API $sdk", sdk >= 36,
@@ -392,19 +392,22 @@ class LiveUpdatesDevicePolicyTest {
     }
 
     @Test
-    fun nowBarGuideIsLimitedToModernSamsungFirmware() {
-        fun visible(sdk: Int = 36, maker: String = "Samsung", display: String = "",
-                    fingerprint: String = "samsung/product/model", feature: Boolean = false) =
-            LiveUpdatesDevicePolicy.showOneUiNowBarGuide(sdk, maker, display, fingerprint, feature)
-
-        assertTrue(visible())
-        assertTrue(visible(sdk = 37, fingerprint = "", feature = true))
-        assertFalse(visible(sdk = 35, feature = true))
-        assertFalse(visible(display = "LineageOS", feature = true))
-        assertFalse(visible(fingerprint = "generic/aosp/device"))
-        assertFalse(visible(fingerprint = "generic/product/device"))
-        for (brand in listOf("OnePlus", "OPPO", "realme", "Google", "Nothing", "Xiaomi")) {
-            assertFalse(visible(maker = brand, feature = true))
+    fun onlyLiveCompletionsExpire() {
+        for (tier in LiveUpdatesSupportTier.entries) {
+            assertEquals(tier == LiveUpdatesSupportTier.VERIFIED,
+                LiveUpdatesDevicePolicy.expireCompletion(tier, promoted = false))
         }
+        assertTrue(LiveUpdatesDevicePolicy.expireCompletion(
+            LiveUpdatesSupportTier.NATIVE_UNVERIFIED, promoted = true))
+    }
+
+    @Test
+    fun oneUiAlwaysUsesClassic() {
+        val tier = LiveUpdatesDevicePolicy.resolveSupportTier(37, "Samsung", "Samsung")
+        for (mode in LiveUpdatesMode.entries) {
+            assertFalse(LiveUpdatesDevicePolicy.shouldUseLiveUpdates(tier, mode, 37))
+        }
+        assertEquals(LiveUpdatesSupportTier.NATIVE_UNVERIFIED,
+            LiveUpdatesDevicePolicy.resolveSupportTier(37, "Samsung", "Samsung", "LineageOS"))
     }
 }

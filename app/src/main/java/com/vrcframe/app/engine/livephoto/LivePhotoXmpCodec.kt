@@ -19,6 +19,8 @@ import javax.xml.parsers.DocumentBuilderFactory
 object LivePhotoXmpCodec {
 
     private const val NS_GCAMERA = "http://ns.google.com/photos/1.0/camera/"
+    private const val NS_VIVO = "http://ns.vivo.com/photos/1.0/camera/"
+    private const val NS_MI = "http://ns.xiaomi.com/photos/1.0/camera/"
     private const val NS_OPCAMERA = "http://ns.oplus.com/photos/1.0/camera/"
     private const val NS_CONTAINER = "http://ns.google.com/photos/1.0/container/"
     private const val NS_ITEM = "http://ns.google.com/photos/1.0/container/item/"
@@ -47,6 +49,8 @@ object LivePhotoXmpCodec {
         val hasMicroVideoV1: Boolean = false,
         /** Ordered map of localName -> value for all `OpCamera:*` attributes found in source XMP. */
         val opCameraAttributes: Map<String, String> = emptyMap(),
+        val vivoAttributes: Map<String, String> = emptyMap(),
+        val miDescriptor: String? = null,
     )
 
     fun parseXmp(xmpXml: String?): LivePhotoXmpInfo {
@@ -66,6 +70,8 @@ object LivePhotoXmpCodec {
         var presentationTs: Long? = null
         var microVideoOffset: Long? = null
         var containerVideoLength: Long? = null
+        val vivo = linkedMapOf<String, String>()
+        var miDescriptor: String? = null
         val opCameraAttrs = LinkedHashMap<String, String>()
 
         val allElements = doc.getElementsByTagName("*")
@@ -88,6 +94,9 @@ object LivePhotoXmpCodec {
                 if (rawName.startsWith("xmlns")) continue
 
                 when {
+                    ns == NS_VIVO -> vivo[local] = value
+                    ns == NS_MI && local == "XMPMeta" && "<video_madrid_image " in value &&
+                        "offset=\"0\"" in value && "length=\"0\"" in value -> miDescriptor = value
                     ns == NS_OPCAMERA || rawName.startsWith("OpCamera:") -> {
                         opCameraAttrs[local] = value
                     }
@@ -137,6 +146,8 @@ object LivePhotoXmpCodec {
             opCameraVideoLength = opVideoLen,
             microVideoOffset = microVideoOffset,
             hasMicroVideoV1 = microVideoFlag || microVideoOffset != null,
+            vivoAttributes = vivo,
+            miDescriptor = miDescriptor,
             opCameraAttributes = opCameraAttrs,
         )
     }
@@ -194,6 +205,15 @@ object LivePhotoXmpCodec {
             }
         }
 
+        if (original.vivoAttributes.isNotEmpty()) {
+            sb.append("\n      xmlns:VCamera=\"$NS_VIVO\"")
+            for ((key, value) in original.vivoAttributes) {
+                sb.append("\n      VCamera:$key=\"").append(escapeXmlAttr(value)).append("\"")
+            }
+        }
+        original.miDescriptor?.let {
+            sb.append("\n      xmlns:MiCamera=\"$NS_MI\" MiCamera:XMPMeta=\"").append(escapeXmlAttr(it)).append("\"")
+        }
         for ((key, value) in mergedOpAttrs) {
             sb.append("\n      OpCamera:").append(key).append("=\"").append(escapeXmlAttr(value)).append("\"")
         }

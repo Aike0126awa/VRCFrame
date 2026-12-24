@@ -131,4 +131,17 @@ class JpegSegmentParserTest {
             assertEquals(6968010L, liveGpsXmp.opCameraVideoLength)
         }
     }
+
+    @Test
+    fun colorOsCommonTrailerCannotMasqueradeAsAnMp4Box() {
+        val mp4 = byteArrayOf(0, 0, 0, 16) + "ftypmp42isom".toByteArray() +
+            byteArrayOf(0, 0, 0, 1) + "mdat".toByteArray() +
+            java.nio.ByteBuffer.allocate(8).putLong(20L).array() + ByteArray(4)
+        val trailer = byteArrayOf(0, 0, 0, 18) + "commonjxrs".toByteArray() + ByteArray(4)
+        val file = mp4 + trailer
+        assertEquals(mp4.size, JpegSegmentParser.computeCleanIsoBmffEnd(file, 0, mp4.size.toLong()))
+        // A stale manufacturer length inside mdat must never truncate the video.
+        assertEquals(file.size, JpegSegmentParser.computeCleanIsoBmffEnd(file, 0, 33L))
+        assertEquals(file.size, JpegSegmentParser.computeCleanIsoBmffEnd(file, 0))
+    }
 }
